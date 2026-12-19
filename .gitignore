@@ -18,3 +18,7 @@ stea-email-test-doc.md
 # Local backups of deleted prod docs (not for VCS)
 backups/
 .DS_Store
+
+# Local scratch outputs and root-level PDFs (not site content)
+/Claude outputs/
+/*.pdf
