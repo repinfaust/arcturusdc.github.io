@@ -2902,8 +2902,17 @@ by default.
 design notes stay in the spec. D-SITE-105 is not used for now. The bundles carry Orbit's HMAC (secret
 discarded) and the TSA anchors only.
 
-**Pending David.** This entry must record the date David ran `verify.sh` on the committed bundles, and
-its output summary.
+**First real run, 19 Dec 2026, 20:23–20:24 UTC: nothing written.** `--send` obtained and verified all 30
+tokens (15 heads; DigiCert and Sectigo each granted every request). It then failed creating its staging
+folder, because `public/orbit/demo/credit/` did not exist. Cause: the builder never created its output
+folder and held every token in memory until the end. The tests passed only because each one used a
+folder that already existed. Fix: the output and staging folders are now created before the first
+request, and each chain and its replies are written into staging as they arrive. The regression test
+("a missing output folder is created before any request") failed before the fix. The TSAs have now been
+called once. A second run needs David's approval.
+
+**Pending David.** Approval for the second run. This entry must then record the date David ran `verify.sh`
+on the committed bundles, and its output summary.
 
 ## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
 

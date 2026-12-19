@@ -156,3 +156,13 @@ test('loadCreditBundle reads only the static bundle files, then verifies and ass
   await assert.rejects(loadCreditBundle('nope', fakeFetch), /Unknown/);
   await assert.rejects(loadCreditBundle('rejected', async () => ({ ok: false, status: 404 })), /not published/);
 });
+
+test('a missing output folder is created before any request, so no time-stamp is wasted', async () => {
+  const parent = mkdtempSync(join(tmpdir(), 'orbit-credit-fresh-'));
+  const outRoot = join(parent, 'public', 'orbit', 'demo', 'credit');
+  let requests = 0;
+  const tsas = TSAS.map((t) => ({ ...t, post: async (q) => { requests += 1; assert.ok(existsSync(outRoot), 'folder exists before the first request'); return t.post(q); } }));
+  const r = await buildCreditDemo({ outRoot, tsas, rootsPem: ROOTS, now: () => new Date(), log: () => {}, only: ['applied'] });
+  assert.equal(r.requests, requests);
+  assert.ok(existsSync(join(outRoot, 'applied', 'manifest.json')));
+});

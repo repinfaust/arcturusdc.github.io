@@ -150,6 +150,9 @@ export async function buildCreditDemo({ outRoot, tsas, rootsPem, now = () => new
   for (const k of keys) {
     if (existsSync(join(outRoot, k)) && !rebuild) throw new Error(`${k} already exists in ${outRoot}; pass --rebuild to replace it`);
   }
+  // Before any request: a failure after this point keeps every received time-stamp in staging.
+  mkdirSync(outRoot, { recursive: true });
+  const staging = mkdtempSync(join(outRoot, '.staging-'));
   const work = mkdtempSync(join(tmpdir(), 'orbit-credit-build-'));
   writeFileSync(join(work, 'roots.pem'), rootsPem);
   const stampTsas = tsas.map((t) => ({ ...t, caFile: t.caFile ?? join(work, 'roots.pem') }));
@@ -172,6 +175,11 @@ export async function buildCreditDemo({ outRoot, tsas, rootsPem, now = () => new
         const imprint = anchorImprint({ orgId, ...head });
         requests += tsas.length;
         const stamp = await timestampImprint({ imprint, tsas: stampTsas, now });
+        const keep = join(staging, scenario);
+        mkdirSync(keep, { recursive: true });
+        writeFileSync(join(keep, `chain-${orgId}.json`), json(events));
+        writeFileSync(join(keep, `${orgId}.tsq`), stamp.queryDer);
+        for (const [id, t] of Object.entries(stamp.tokens)) writeFileSync(join(keep, `${orgId}-${id}.tsr`), t.replyDer);
         log(`${scenario} ${orgId}: block ${head.blockIndex} time-stamped (${Object.entries(stamp.tokens).map(([id, t]) => `${id} ${t.genTime}`).join(', ')})`);
         orgs.push({ orgId, events, head: { orgId, ...head, imprint }, stamp });
       }
@@ -191,7 +199,6 @@ export async function buildCreditDemo({ outRoot, tsas, rootsPem, now = () => new
       }
     }
 
-    const staging = mkdtempSync(join(outRoot, '.staging-'));
     mkdirSync(join(staging, 'ca'));
     const caFiles = {};
     for (const t of tsas) {
@@ -203,7 +210,7 @@ export async function buildCreditDemo({ outRoot, tsas, rootsPem, now = () => new
 
     for (const { scenario, label, orgs } of built) {
       const dir = join(staging, scenario);
-      mkdirSync(dir);
+      mkdirSync(dir, { recursive: true });
       const files = {};
       const put = (name, data) => { files[name] = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8'); writeFileSync(join(dir, name), files[name]); };
       for (const { orgId, events, head, stamp } of orgs) {
