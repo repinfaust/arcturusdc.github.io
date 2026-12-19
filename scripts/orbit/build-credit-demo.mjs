@@ -10,6 +10,8 @@
  *     Sectigo. Every reply is verified with openssl, every bundle is checked with its own
  *     verify.sh, and only then are files moved into place. 30 requests in all.
  *   - Refuses to replace an existing bundle unless --rebuild is passed.
+ *   - --repack rewrites only the generated scripts, README, manifest file hashes and zips of the
+ *     existing bundles, with no request; chains and time-stamp tokens are left byte for byte.
  *   - No Firebase, no credentials, and nothing read from or written to any evidence ledger.
  *     HMAC secrets are random per run and never written.
  *
@@ -24,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { ANCHOR_TSAS } from '../../src/lib/orbit/anchors.js';
 import { creditDemoEvents, scenarios } from '../../src/lib/orbit/creditCase.js';
 import { httpPost, systemRootsFile } from './anchor.mjs';
-import { buildCreditDemo } from './creditDemo.mjs';
+import { buildCreditDemo, repackCreditDemo } from './creditDemo.mjs';
 
 const OUT = fileURLToPath(new URL('../../public/orbit/demo/credit/', import.meta.url));
 const args = process.argv.slice(2);
@@ -50,7 +52,10 @@ export async function main({ send, rebuild, only, caFileArg, log = console.log }
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === `file://${process.argv[1]}` && args.includes('--repack')) {
+  const r = repackCreditDemo({ outRoot: OUT });
+  console.log(`repacked ${r.scenarios.join(', ')}; no time-stamp requests`);
+} else if (import.meta.url === `file://${process.argv[1]}`) {
   main({ send: args.includes('--send'), rebuild: args.includes('--rebuild'), only: value('--only')?.split(','), caFileArg: value('--ca-file') })
     .catch((e) => {
       console.error(e.message);

@@ -3002,6 +3002,15 @@ page included. D-SITE-106 asked for a static build; David decided to leave the s
 would be a site-wide decision of its own. Also added to the inventory: the DigiCert token's cross-signed
 Trusted Root G4 expires on 9 Nov 2031, the earliest certificate date in the demo anchors.
 
+**`verify.sh` output reworded (David, 19 Dec 2026, after his run).** The overall result now prints first
+(`RESULT: ALL CHECKS PASSED` or `RESULT: CHECKS FAILED`), so a failed run can't be misread from OK lines
+at the top. Token lines read "<tsa>: token valid for the recorded hash", and a note says the chain lines
+check the records behind that hash. The committed bundles were repacked with
+`build-credit-demo.mjs --repack`, which makes no request: only `verify.sh`, the `verify.sh` hash in each
+`manifest.json` and the proof-pack zips changed. Every chain, anchor, query and token is byte for byte
+what David verified, as `git diff` confirms. Each repacked bundle's `verify.sh` passed. David's
+recorded run used the previous wording.
+
 ## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
 
 David's decision (19 Dec). A real agency's name had no place in a demo shown to lenders and agencies.

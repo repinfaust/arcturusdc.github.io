@@ -49,7 +49,7 @@
     "demo-agency-b-digicert.tsr": "68780103e3dd299fc70eb152dfd0178c329dbcd8bf03dab2332c47ff3d7d6116",
     "demo-agency-b-sectigo.tsr": "d4517ebb423dd5340881a7e1536eded6f46af110d65cc0b82be40ff474dce137",
     "anchor-demo-agency-b.json": "bb69b12f709533ed93c915364ba0f719e04235a277955245259cf11ff6cb33db",
-    "verify.sh": "d928939e04af30ebb6bcad4c2a950c1fbbaca5811501bcb66914d4f4ae5b7983",
+    "verify.sh": "adc8a9109522605f5d40f9822c4ddd4cb58c030cc0d35da5fab46afc2b88b37f",
     "verify-chain.mjs": "d113754531ca3e0f7f1eb2e42854d7c365244415396361c7f9fba7b06687a38d",
     "README.txt": "d582f511c65798c32601c7867c54195906b7a286a8633f0975903e8a195166eb"
   }

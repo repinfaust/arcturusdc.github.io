@@ -11,7 +11,7 @@
 
 import { randomBytes, createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync, readFileSync, rmSync, renameSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, renameSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { linkEventV2 } from '../../src/lib/orbit/chainV2.js';
@@ -34,9 +34,9 @@ function manifestText(manifest) {
 
 export const VERIFY_SH = `#!/bin/sh
 # Orbit demo proof pack. Fictional data only.
-# Checks, for every chain head listed in manifest.json:
-#   1. the imprint, recomputed with openssl from the head's orgId, blockIndex and eventHash;
-#   2. both time-stamp replies, with openssl ts -verify against the CA files in ca/;
+# Prints the overall result first, then each check:
+#   1. the imprint, recomputed with openssl from each head's orgId, blockIndex and eventHash in manifest.json;
+#   2. both time-stamp tokens, with openssl ts -verify against the CA files in ca/;
 #   3. with Node 22 or later, every block's hash and link (verify-chain.mjs).
 # Needs OpenSSL 3 (macOS: brew install openssl@3, then OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh).
 set -u
@@ -44,8 +44,11 @@ cd "$(dirname "$0")"
 OPENSSL="\${OPENSSL:-openssl}"
 if [ -d ca ]; then CA=ca; else CA=../ca; fi
 fail=0
+report=""
+say() { report="$report$1
+"; }
 heads=$(grep -o '{"orgId":"[a-z0-9_-]*","blockIndex":[0-9]*,"eventHash":"[0-9a-f]*","imprint":"[0-9a-f]*"}' manifest.json)
-[ -n "$heads" ] || { echo "FAIL: no chain heads found in manifest.json"; exit 1; }
+if [ -z "$heads" ]; then say "FAIL no chain heads found in manifest.json"; fail=1; fi
 for head in $heads; do
   org=$(printf '%s' "$head" | sed 's/.*"orgId":"\\([^"]*\\)".*/\\1/')
   block=$(printf '%s' "$head" | sed 's/.*"blockIndex":\\([0-9]*\\).*/\\1/')
@@ -54,24 +57,26 @@ for head in $heads; do
   record="{\\"blockIndex\\":$block,\\"eventHash\\":\\"$hash\\",\\"orgId\\":\\"$org\\"}"
   got=$(printf '%s' "$record" | "$OPENSSL" dgst -sha256 -r | cut -d' ' -f1)
   if [ "$got" = "$imprint" ]; then
-    echo "OK   $org block $block: imprint $imprint"
+    say "OK   $org block $block: imprint matches the recorded hash ($imprint)"
   else
-    echo "FAIL $org block $block: imprint recomputes to $got, manifest says $imprint"; fail=1
+    say "FAIL $org block $block: imprint recomputes to $got, manifest says $imprint"; fail=1
   fi
   for tsa in digicert sectigo; do
     if out=$("$OPENSSL" ts -verify -digest "$imprint" -in "$org-$tsa.tsr" -CAfile "$CA/$tsa.pem" 2>&1); then
-      echo "OK   $org block $block: $tsa time-stamp verified"
+      say "OK   $org block $block: $tsa: token valid for the recorded hash"
     else
-      echo "FAIL $org block $block: $tsa time-stamp: $(printf '%s' "$out" | tail -n 2 | tr '\\n' ' ')"; fail=1
+      say "FAIL $org block $block: $tsa: token not valid for the recorded hash: $(printf '%s' "$out" | tail -n 2 | tr '\\n' ' ')"; fail=1
     fi
   done
 done
+say "(the token lines check the hash recorded in manifest.json; the chain lines check the records behind it)"
 if command -v node >/dev/null 2>&1; then
-  node verify-chain.mjs || fail=1
+  if chain=$(node verify-chain.mjs 2>&1); then say "$chain"; else say "$chain"; fail=1; fi
 else
-  echo "SKIP chain: Node not found; block hashes and links not recomputed"
+  say "SKIP chain: Node not found; block hashes and links not recomputed"
 fi
-if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "CHECKS FAILED"; fi
+if [ "$fail" -eq 0 ]; then echo "RESULT: ALL CHECKS PASSED"; else echo "RESULT: CHECKS FAILED"; fi
+printf '%s' "$report"
 exit $fail
 `;
 
@@ -272,4 +277,39 @@ export async function buildCreditDemo({ outRoot, tsas, rootsPem, now = () => new
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+/**
+ * Rewrite the generated scripts, README, manifest file hashes and proof-pack zip of existing bundles,
+ * without any request. Chains, anchors, queries and replies are left byte for byte as they are.
+ * Each bundle's verify.sh must pass afterwards.
+ */
+export function repackCreditDemo({ outRoot, log = console.log }) {
+  const caDir = join(outRoot, 'ca');
+  const caFiles = Object.fromEntries(readdirSync(caDir).filter((f) => f.endsWith('.pem')).sort().map((f) => [f, readFileSync(join(caDir, f))]));
+  const done = [];
+  for (const scenario of scenarios.map(([k]) => k)) {
+    const dir = join(outRoot, scenario);
+    if (!existsSync(join(dir, 'manifest.json'))) continue;
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+    writeFileSync(join(dir, 'verify.sh'), VERIFY_SH);
+    writeFileSync(join(dir, 'verify-chain.mjs'), verifyChainScript());
+    writeFileSync(join(dir, 'README.txt'), readmeText(scenario, manifest.label));
+    const files = Object.fromEntries(Object.keys(manifest.files).map((n) => [n, readFileSync(join(dir, n))]));
+    writeFileSync(join(dir, 'manifest.json'), manifestText({ ...manifest, files: Object.fromEntries(Object.entries(files).map(([n, b]) => [n, sha256(b)])) }));
+    files['manifest.json'] = readFileSync(join(dir, 'manifest.json'));
+    const prefix = `proof-pack-${scenario}`;
+    writeFileSync(join(dir, `${prefix}.zip`), zipStore([
+      ...Object.entries(files).map(([name, data]) => ({ name: `${prefix}/${name}`, data, mode: name === 'verify.sh' ? 0o100755 : 0o100644 })),
+      ...Object.entries(caFiles).map(([name, data]) => ({ name: `${prefix}/ca/${name}`, data })),
+    ]));
+    try {
+      execFileSync('sh', ['verify.sh'], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) {
+      throw new Error(`verify.sh failed after repacking ${scenario}:\n${e.stdout || ''}${e.stderr || ''}`);
+    }
+    log(`${scenario}: repacked, verify.sh passed`);
+    done.push(scenario);
+  }
+  return { scenarios: done };
 }

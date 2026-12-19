@@ -169,3 +169,46 @@ test('a missing output folder is created before any request, so no time-stamp is
   assert.equal(r.requests, requests);
   assert.ok(existsSync(join(outRoot, 'applied', 'manifest.json')));
 });
+
+// ---- verify.sh output: verdict first; token lines say what they prove (David, 19 Dec) ----
+test('verify.sh prints the overall verdict first, and token lines say "token valid for the recorded hash"', () => {
+  const ok = sh(join(out, 'applied'));
+  const lines = ok.stdout.trim().split('\n');
+  assert.equal(lines[0], 'RESULT: ALL CHECKS PASSED');
+  assert.ok(lines.some((l) => /digicert: token valid for the recorded hash$/.test(l)), ok.stdout);
+  assert.ok(!lines.some((l) => /time-stamp verified/.test(l)));
+
+  const tmp = mkdtempSync(join(tmpdir(), 'orbit-verdict-'));
+  cpSync(join(out, 'applied'), join(tmp, 'applied'), { recursive: true });
+  cpSync(join(out, 'ca'), join(tmp, 'ca'), { recursive: true });
+  const chainFile = join(tmp, 'applied', 'chain-demo-agency-b.json');
+  writeFileSync(chainFile, readFileSync(chainFile, 'utf8').replace('"outcome": "applied"', '"outcome": "rejected"'));
+  const bad = sh(join(tmp, 'applied'));
+  assert.equal(bad.status, 1);
+  assert.equal(bad.stdout.trim().split('\n')[0], 'RESULT: CHECKS FAILED');
+});
+
+test('repack rewrites the scripts, manifest file hashes and zip with no request, and keeps every chain and token byte', async () => {
+  const { repackCreditDemo } = await import('../../scripts/orbit/creditDemo.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'orbit-repack-'));
+  cpSync(out, dir, { recursive: true });
+  const evidence = (s) => readdirSync(join(dir, s)).filter((f) => /^(chain-|anchor-).*\.json$|\.tsr$|\.tsq$/.test(f)).sort()
+    .map((f) => [f, readFileSync(join(dir, s, f)).toString('base64')]);
+  const before = Object.fromEntries(SCENARIOS.map((s) => [s, evidence(s)]));
+  writeFileSync(join(dir, 'applied', 'verify.sh'), '#!/bin/sh\necho old\n');
+  const postsBefore = posts;
+  const r = repackCreditDemo({ outRoot: dir, log: () => {} });
+  assert.deepEqual(r.scenarios.sort(), [...SCENARIOS].sort());
+  assert.equal(posts, postsBefore);
+  for (const s of SCENARIOS) {
+    assert.deepEqual(evidence(s), before[s], `${s}: evidence bytes unchanged`);
+    const m = JSON.parse(readFileSync(join(dir, s, 'manifest.json'), 'utf8'));
+    const { createHash } = await import('node:crypto');
+    for (const [name, hash] of Object.entries(m.files)) {
+      assert.equal(createHash('sha256').update(readFileSync(join(dir, s, name))).digest('hex'), hash, `${s}/${name}`);
+    }
+    const zipped = readZipEntries(readFileSync(join(dir, s, `proof-pack-${s}.zip`)));
+    assert.equal(zipped.find((e) => e.name.endsWith('/verify.sh')).data.toString(), readFileSync(join(dir, s, 'verify.sh'), 'utf8'));
+    assert.equal(sh(join(dir, s)).status, 0);
+  }
+});
