@@ -10,8 +10,8 @@ limitations and safe handling of the separate shared sandbox.
 
 1. **Signatures** (`signatures.js`)
    - HMAC-SHA256 event signing (Orbit holds the secret; nested values and chain links are not yet covered, see planning/ORBIT_EVIDENCE_CHAIN_PLAN.md §0)
-   - SHA-256 hashing for snapshot integrity
-   - Signature verification
+   - SHA-256 hash of each snapshot's top-level fields as recorded (nested values not covered)
+   - Signature verification by Orbit, with Orbit's own secret
 
 2. **Event Types** (`eventTypes.js`)
    - Event type definitions
@@ -25,8 +25,8 @@ limitations and safe handling of the separate shared sandbox.
 4. **Policy Engine** (`policyEngine.js`)
    - Checks on declared events only
    - Consent violation checking
-   - Hash integrity verification
-   - Volume anomaly detection
+   - Snapshot hash comparison (top-level fields only)
+   - Volume threshold check (not wired into event creation)
 
 ### API Routes
 
@@ -74,7 +74,7 @@ Use the "Org Sandbox" tab to:
 ## Firestore Collections
 
 - `orbit_orgs` - Organisation metadata, API key hashes, server-only signing credentials, scope configs
-- `orbit_snapshots` - Off-ledger user profile snapshots
+- `orbit_snapshots` - Off-ledger user profile snapshots. The shared sandbox stores the supplied fictional profile data here, separate from event metadata
 - `orbit_ledger_events` - Event log (not append-only: the owner reset deletes from it)
 - `orbit_consent_state` - Derived consent state per user/org/scope
 - `orbit_verification_routes` - Verification routing config (future)
@@ -93,13 +93,15 @@ Writes require an existing verified STEa session and Orbit workspace access. The
 3. User grants consent → `CONSENT_GRANTED` event → consent state updated
 4. Org uses data → `DATA_USED` event → policy engine checks consent
 5. Org shares data → `DATA_SHARED` event → policy engine validates recipient
-6. Verification request → `VERIFICATION_REQUESTED` → mock verifier → `VERIFICATION_RESPONDED`
+6. Verification request → `VERIFICATION_REQUESTED` → simulated verifier → `VERIFICATION_RESPONDED`
+
+`POST /api/orbit/verify/external` is also simulated: Orbit re-checks its own signature with its own secret. No external party is involved.
 
 ## Policy Engine Rules
 
 1. **Usage without Consent**: Flags `DATA_USED`/`DATA_SHARED` events without active consent
 2. **Unknown Recipient**: Flags `DATA_SHARED` to non-existent orgs
-3. **Hash Mismatch**: Detects snapshot tampering
+3. **Hash Mismatch**: Flags a snapshot whose recomputed top-level hash differs from the recorded one
 4. **Anomalous Volume**: Detects unusual access patterns (future)
 
 ## Next Steps
@@ -109,7 +111,7 @@ Writes require an existing verified STEa session and Orbit workspace access. The
 - [ ] Add event filtering and search
 - [ ] Create org onboarding UI
 - [ ] Add export functionality
-- [ ] Implement real verification providers
+- [ ] Implement real verification providers (none exist; all verification responses are simulated)
 - [ ] Add multi-user support
 - [ ] Enhance policy engine with ML-based anomaly detection
 

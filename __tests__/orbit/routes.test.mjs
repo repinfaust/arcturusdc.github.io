@@ -112,3 +112,17 @@ test('route snapshots GET by pointer: another user\'s snapshot reads as not foun
   state.session = OWNER;
   assert.equal((await GET(req({ url: 'https://x.test/api/orbit/snapshots?snapshotPointer=p1' }))).status, 200);
 });
+
+// ---- D-SITE-102: the "external" verifier is Orbit checking its own signature ----
+test('route verify/external: labelled simulated, never presented as an external party', async () => {
+  state.session = OTHER;
+  state.orgs = [{ orgId: 'o1', signingSecret: 's3cret' }];
+  const { POST } = await route('verify/external');
+  const res = await POST(req({ body: { event: { orgId: 'o1', eventId: 'e1', eventType: 'CONSENT_GRANTED', signature: 'x' } } }));
+  assert.equal(res.status, 200);
+  assert.equal(res.body.simulated, true);
+  assert.equal(res.body.external, false);
+  assert.equal(res.body.verifierName, "Simulated: checks Orbit's own signature, not an external party");
+  assert.ok(!('proof' in res.body), 'a hash of Orbit\'s own result is not a proof');
+  assert.match(res.body.responseHash, /^[0-9a-f]{64}$/);
+});

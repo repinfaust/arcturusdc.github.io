@@ -2745,3 +2745,55 @@ and quality management. The charity prototype labels local data and simulated ch
 See planning/ORBIT_CREDIT_DEMO.md for presentation and credential handling.
 Local Node 24 suite, production build and desktop/mobile browser checks cover the
 synthetic case. Authorised live Firebase operations were not tested.
+
+## 2026-12-19 — Orbit: remaining false and stale claims corrected; guard covers every route (D-SITE-102)
+
+WS1 of `planning/ORBIT_COMMERCIAL_BUILD_SPEC.md`. The working-tree rewrite under D-SITE-101 fixed the
+landing page. This entry fixes the other Orbit routes and widens the claims guard to all of them.
+
+**Guard (`__tests__/orbit/claims.test.mjs`).** Instead of three named pages, it now covers every source
+file under `orbit/`, `orbit-charity/` and `orbit-grapheneos/`, plus `src/lib/orbit/README.md`. A test fails
+if a named route drops out. New bans: "never stores PII", "Primary GTM", "40–60%", Annex VIII/XI presented
+as technical documentation, "Phase 1 (2025", "all required elements", "complete Annex IV",
+"Annex IV compliance", and `orbit.log_*()` calls (no Orbit logging API exists, D-SITE-055). Any
+PII statement must say what is stored and where. The "independent verification" ban stays and now applies
+to every route. Six new tests failed against the D-SITE-101 tree before these fixes.
+
+**Simulated verifier.** `POST /api/orbit/verify/external` checks Orbit's own HMAC with Orbit's own secret. It
+now returns `simulated: true`, `external: false` and the single label `SIMULATED_VERIFIER_LABEL` from the new
+`src/lib/orbit/claims.js`: "Simulated: checks Orbit's own signature, not an external party". The
+`proof` field is renamed `responseHash`, because a hash of Orbit's own result is not a proof. The PoC
+button, log lines and result panel use the same label, with no "✓ VERIFIED". Route test in `routes.test.mjs`.
+
+**AI Act prototype.** The bundle already generated Annex IV outputs only, and VIII (registration, Art. 49)
+and XI (GPAI providers, Art. 53) were already described correctly. Removed claims that the draft "includes
+all required elements per Annex IV", "complete" bundle wording, "Annex IV compliance" headings, and the
+`orbit.log_*()` examples. The draft now says it has not been checked against the Annex. The route stays
+behind its D-SITE-064 server gate (David, 19 Dec: keep it behind sign-in); a test asserts the gate.
+
+**Charity PoC.** The chain status, the per-event hash line and both alert headings say simulated or
+predefined. No tick characters. **GrapheneOS PoC.** Rewords "no independent verification" (said of Play
+Integrity), which the widened guard matched.
+
+**README.** Snapshot hashing covers top-level fields only. The volume check is not wired in. Verification
+responses are simulated. `orbit_snapshots` holds the sandbox's supplied fictional profile data.
+
+**What the copy may now claim.** Nothing new. This entry only removes or scopes claims.
+
+**Not changed, flagged.** The gated shared sandbox seeds an org named "Experian (Demo)" (`orgAuth.js:8`,
+`handlers/reset.js:12`, `verification/request/route.js:62`, `poc/page.js:138`). It is a real agency's name
+with stored keys and Firestore state. Renaming it needs a live data change, so it is left for David.
+
+Files and changed lines (new side):
+- `__tests__/orbit/claims.test.mjs` (rewritten: 3, 7–9, 12–28, 30–47, 56–66, 68–70, 94–137, 139–140)
+- `__tests__/orbit/routes.test.mjs:115–128`
+- `src/lib/orbit/claims.js:1–4` (new)
+- `src/app/api/orbit/verify/external/route.js:2–4, 13, 52, 68, 75–76, 81–82, 89, 97, 99`
+- `src/app/apps/stea/orbit/poc/page.js:12, 911, 914, 936, 939, 943, 1147, 1153, 1156, 1159, 1164–1165, 1167–1168, 1370`
+- `src/app/apps/stea/orbit/AI-Act-Technical-DocumentationBundle/page.js:1051, 1070, 1091, 1764–1765, 1789, 1880, 1882–1883, 2416, 2430, 2993, 3160–3216 (9 examples), 3348`
+- `src/app/apps/stea/orbit-charity/poc/page.js:574, 580, 588, 645, 696, 735`
+- `src/app/apps/stea/orbit-grapheneos/poc/page.js:632`
+- `src/lib/orbit/README.md:13–14, 28–29, 77, 96–98, 104, 114`
+
+Verified: `npm run test:orbit` on Node 24.21.0, 206 tests, 204 pass, 0 fail, 2 todo (known v1 defects).
+`grep -rn PII src/app/apps/stea/orbit*` returns no lines.

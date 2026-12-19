@@ -9,6 +9,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { useTenant } from '@/contexts/TenantContext';
 
 import CreditCase from '../CreditCase';
+import { SIMULATED_VERIFIER_LABEL } from '@/lib/orbit/claims';
 
 const DEMO_USER_ID = 'user_12345';
 
@@ -907,13 +908,12 @@ function EventVerificationCard({ event, orgs, onLog, eventTypeColors = {} }) {
     return hash.length > 16 ? `${hash.substring(0, 8)}...${hash.substring(hash.length - 8)}` : hash;
   };
 
-  // Handle external verifier request
+  // Orbit re-checks its own signature; no external party is involved.
   const handleExternalVerifier = async () => {
     setVerifying(true);
-    onLog('request', `POST /api/orbit/verify/external - Requesting external verification for event ${event.eventId}`, { eventId: event.eventId });
+    onLog('request', `POST /api/orbit/verify/external - ${SIMULATED_VERIFIER_LABEL} (event ${event.eventId})`, { eventId: event.eventId });
     
     try {
-      // Simulate external verifier API call
       const eventToSend = { ...event };
       if (eventToSend.timestamp && typeof eventToSend.timestamp.toMillis === 'function') {
         delete eventToSend.timestamp;
@@ -933,14 +933,14 @@ function EventVerificationCard({ event, orgs, onLog, eventTypeColors = {} }) {
       
       const data = await res.json();
       if (res.ok) {
-        onLog('success', `External verification complete for event ${event.eventId}`, data);
+        onLog('success', `Simulated check complete for event ${event.eventId}`, data);
         setExternalVerifierResponse(data);
       } else {
-        onLog('error', `External verification failed: ${data.error}`, data);
+        onLog('error', `Simulated check failed: ${data.error}`, data);
         setExternalVerifierResponse(null);
       }
     } catch (error) {
-      onLog('error', `External verification error: ${error.message}`, error);
+      onLog('error', `Simulated check error: ${error.message}`, error);
       setExternalVerifierResponse(null);
     } finally {
       setVerifying(false);
@@ -1144,28 +1144,28 @@ function EventVerificationCard({ event, orgs, onLog, eventTypeColors = {} }) {
               {verifying ? 'Verifying...' : 'Verify Integrity'}
             </button>
 
-            {/* External Verifier Button */}
+            {/* Simulated verifier: Orbit's own signature, not an external party */}
             <button
               onClick={handleExternalVerifier}
               disabled={verifying}
               className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium mt-2"
             >
-              🔍 Simulate External Verification
+              Simulated check (Orbit's own signature)
             </button>
 
-            {/* External Verifier Response */}
+            {/* Simulated verifier response */}
             {externalVerifierResponse && (
               <div className="mt-4 p-4 bg-purple-50 border border-purple-200 rounded-lg">
-                <div className="text-sm font-semibold text-purple-900 mb-2">Simulated response · links not checked</div>
+                <div className="text-sm font-semibold text-purple-900 mb-2">{SIMULATED_VERIFIER_LABEL} · links not checked</div>
                 <div className="text-xs space-y-1">
                   <div className="font-mono text-purple-800">
                     <div>Verifier: {externalVerifierResponse.verifierName}</div>
                     <div>Timestamp: {new Date(externalVerifierResponse.verifiedAt).toLocaleString()}</div>
-                    <div>Status: <span className={externalVerifierResponse.verified ? 'text-green-600 font-bold' : 'text-red-600 font-bold'}>{externalVerifierResponse.verified ? '✓ VERIFIED' : '✗ FAILED'}</span></div>
-                    {externalVerifierResponse.proof && (
+                    <div>Status: <span className={externalVerifierResponse.verified ? 'text-green-600 font-bold' : 'text-red-600 font-bold'}>{externalVerifierResponse.verified ? 'Orbit signature matches (simulated)' : 'Orbit signature does not match (simulated)'}</span></div>
+                    {externalVerifierResponse.responseHash && (
                       <div className="mt-2 pt-2 border-t border-purple-300">
-                        <div className="font-semibold mb-1">Proof:</div>
-                        <div className="font-mono text-xs break-all">{externalVerifierResponse.proof}</div>
+                        <div className="font-semibold mb-1">Response hash (not a proof):</div>
+                        <div className="font-mono text-xs break-all">{externalVerifierResponse.responseHash}</div>
                       </div>
                     )}
                   </div>
@@ -1367,7 +1367,7 @@ function HowOrbitWorks() {
             <li>Go to "Org Sandbox" to simulate actions (grant consent, use data, etc.)</li>
             <li>Check "Timeline" to see all events with <strong>hash chain visualization</strong> and verification</li>
             <li>Click "Verify Event Integrity" to see cryptographic verification (signature, hash chain, snapshot)</li>
-            <li>Try "Simulate External Verification" to see proof loops in action</li>
+            <li>Try "Simulated check (Orbit's own signature)". It re-checks Orbit's own signature and involves no external party</li>
             <li>View "Alerts" to see any policy violations detected</li>
             <li>Explore "Regulator View" for aggregate compliance data and download <strong>demo summarys</strong></li>
             <li>Notice signature expiration warnings—keys must be rotated every 90 days</li>

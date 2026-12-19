@@ -1048,7 +1048,7 @@ function ComplianceWorkflow({ dashboardData, policyDeviations, documentationBund
       severity: 'high',
       title: 'Missing training data summary for model kyc_risk_v3',
       description: 'Annex IV requires training data documentation. Last training completed 2024-10-15 but no summary logged.',
-      action: 'Log training data summary using orbit.log_training()',
+      action: 'Upload a training data summary record',
       dueDate: '2024-11-20',
       status: 'open',
     },
@@ -1067,7 +1067,7 @@ function ComplianceWorkflow({ dashboardData, policyDeviations, documentationBund
       type: 'version_change',
       severity: 'medium',
       title: 'Model version change pending approval',
-      description: 'Version 3.2.1 deployed but approval workflow not completed. Required for Annex IV compliance.',
+      description: 'Version 3.2.1 deployed but approval workflow not completed. Needed for the Annex IV draft.',
       action: 'Complete version change approval workflow',
       dueDate: '2024-11-17',
       status: 'pending',
@@ -1088,7 +1088,7 @@ function ComplianceWorkflow({ dashboardData, policyDeviations, documentationBund
       severity: 'low',
       title: 'Article 72 monitoring gap: missing execution logs',
       description: '3 model executions in last 7 days missing input/output logs. Check the monitoring plan.',
-      action: 'Ensure all executions are logged via orbit.log_execution()',
+      action: 'Upload execution records for the missing period',
       dueDate: '2024-11-19',
       status: 'open',
     },
@@ -1761,8 +1761,8 @@ function ModelCardGenerator({ documentationBundle, onExport }) {
 
             <div className="bg-blue-50 border border-blue-200 rounded p-3">
               <div className="text-sm text-blue-900">
-                <strong>Annex IV Compliance:</strong> This model card includes all required elements per AI Act Annex IV, 
-                including model description, training data, performance metrics, and limitations.
+                <strong>Annex IV draft:</strong> This model card covers model description, training data,
+                performance metrics and limitations. It has not been checked against the Annex; confirm the legal requirements separately.
               </div>
             </div>
           </div>
@@ -1786,7 +1786,7 @@ function AnnexIVBundlePreview({ documentationBundle }) {
         <div>
           <h2 className="text-2xl font-bold text-neutral-900">Annex IV Bundle Preview</h2>
           <p className="text-sm text-neutral-600 mt-1">
-            Preview of the complete Annex IV technical documentation bundle contents
+            Preview of the Annex IV technical documentation draft
           </p>
         </div>
         <button
@@ -1877,10 +1877,10 @@ function AnnexIVBundlePreview({ documentationBundle }) {
           </div>
 
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <div className="font-semibold text-blue-900 mb-2">Annex IV Compliance</div>
+            <div className="font-semibold text-blue-900 mb-2">Annex IV draft</div>
             <div className="text-sm text-blue-800">
-              This bundle includes all required elements per AI Act Annex IV: version information, inputs, outputs, 
-              training data, monitoring evidence, and human oversight documentation.
+              This draft gathers version information, inputs, outputs, training data, monitoring evidence and
+              human oversight records. It has not been checked against the Annex; confirm the legal requirements separately.
             </div>
           </div>
         </div>
@@ -2413,7 +2413,7 @@ function AnnexIVBundleExample() {
       residualRisks: 'Low - mitigated through oversight and monitoring',
     },
     compliance: {
-      annexIV: 'Example - All technical documentation provided',
+      annexIV: 'Example - draft technical documentation, not checked against the Annex',
       article72: 'Example - Post-market monitoring evidence included',
       article17: 'Example - Quality management system artefacts documented',
       dataProtection: 'Example - Data minimization and purpose limitation applied',
@@ -2427,7 +2427,7 @@ function AnnexIVBundleExample() {
         <div>
           <h2 className="text-2xl font-bold text-neutral-900">Annex IV Bundle Example</h2>
           <p className="text-sm text-neutral-600 mt-1">
-            Realistic example of a complete Annex IV technical documentation bundle
+            Illustrative example of an Annex IV technical documentation draft
           </p>
         </div>
         <button
@@ -2990,7 +2990,7 @@ function WhyKYCNeedsOrbitExplainer() {
         <div className="space-y-2">
           <div className="flex items-start gap-2">
             <div className="w-5 h-5 rounded-full bg-purple-500 flex items-center justify-center text-white font-bold text-xs flex-shrink-0 mt-0.5">•</div>
-            <div className="text-xs md:text-sm text-neutral-800">A bank asks for Annex IV compliance evidence during procurement</div>
+            <div className="text-xs md:text-sm text-neutral-800">A bank asks for Annex IV technical documentation during procurement</div>
           </div>
           <div className="flex items-start gap-2">
             <div className="w-5 h-5 rounded-full bg-purple-500 flex items-center justify-center text-white font-bold text-xs flex-shrink-0 mt-0.5">•</div>
@@ -3157,63 +3157,63 @@ function AnnexIVRequirementsMapping() {
       requirement: '1. General description of the AI system',
       orbitLogs: ['ModelCard.json', 'SystemArchitecture.md'],
       description: 'Model card and system architecture documentation generated from Orbit logs',
-      example: 'orbit.log_model_card() generates complete system description'
+      example: 'An uploaded model card record supplies the system description for review'
     },
     {
       annexRef: 'Topic 2',
       requirement: '2. Detailed description of the elements of the AI system',
       orbitLogs: ['ModelExecutionTrace.md', 'InputFeatures.json', 'OutputDecisions.json'],
       description: 'Complete trace of model execution with inputs, outputs, and intermediate steps',
-      example: 'orbit.log_inference() captures all required elements'
+      example: 'Uploaded inference records show inputs, outputs and model version'
     },
     {
       annexRef: 'Topic 3',
       requirement: '3. Description of the data used for training',
       orbitLogs: ['TrainingDataSummary.pdf', 'DataLineage.json'],
       description: 'Training data summary including size, period, sources, and preprocessing',
-      example: 'orbit.log_training() documents training data requirements'
+      example: 'An uploaded training record names the dataset and preprocessing steps'
     },
     {
       annexRef: 'Topic 4',
       requirement: '4. Description of the data used for validation and testing',
       orbitLogs: ['ValidationDataSummary.pdf', 'TestResults.json'],
       description: 'Validation and testing data documentation with performance metrics',
-      example: 'orbit.log_validation() captures validation dataset details'
+      example: 'An uploaded validation record names the validation dataset'
     },
     {
       annexRef: 'Topic 5',
       requirement: '5. Description of the AI system architecture',
       orbitLogs: ['ModelArchitecture.md', 'ModelVersion.json'],
       description: 'Model architecture and version information from deployment logs',
-      example: 'orbit.log_deployment() records architecture and version details'
+      example: 'An uploaded deployment record gives architecture and version'
     },
     {
       annexRef: 'Topic 6',
       requirement: '6. Description of the development process',
       orbitLogs: ['DevelopmentLogs.json', 'VersionHistory.json'],
       description: 'Complete development history including model iterations and changes',
-      example: 'orbit.log_version_change() tracks development process'
+      example: 'Uploaded version change records show the development sequence'
     },
     {
       annexRef: 'Topic 7',
       requirement: '7. Description of the validation and testing procedures',
       orbitLogs: ['TestPlan.pdf', 'ValidationResults.json', 'PerformanceMetrics.json'],
       description: 'Testing procedures and results documented in Orbit logs',
-      example: 'orbit.log_test() records validation procedures'
+      example: 'Uploaded test records show the validation procedure that ran'
     },
     {
       annexRef: 'Topic 8',
       requirement: '8. Description of the human oversight measures',
       orbitLogs: ['HumanOversightEvents.json', 'ReviewActions.json', 'EscalationLogs.json'],
       description: 'All human oversight events including reviews, escalations, and interventions',
-      example: 'orbit.log_oversight() captures human oversight chain'
+      example: 'Uploaded oversight records show who reviewed what'
     },
     {
       annexRef: 'Topic 9',
       requirement: '9. Description of the risk management measures',
       orbitLogs: ['RiskAssessments.json', 'MitigationActions.json', 'ErrorLogs.json'],
       description: 'Risk management measures and mitigation actions from Orbit logs',
-      example: 'orbit.log_risk() documents risk management'
+      example: 'Uploaded risk records list the risks the provider recorded'
     },
     {
       annexRef: 'Topic 10',
@@ -3345,7 +3345,7 @@ function SecurityArchitecture() {
       <div className="bg-white rounded-2xl border border-neutral-200 p-6">
         <h2 className="text-2xl font-bold text-neutral-900 mb-4">Minimum Viable Log Set</h2>
         <p className="text-sm text-neutral-600 mb-4">
-          Explicitly defined minimum log requirements for Annex IV compliance. Every extra log type is additive.
+          The minimum log set this prototype uses to draft Annex IV documentation. Every extra log type is additive.
         </p>
         <div className="space-y-3">
           <div className="flex items-start gap-3 border-l-4 border-green-500 bg-green-50 p-4 rounded">

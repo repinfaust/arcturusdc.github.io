@@ -571,13 +571,13 @@ export default function OrbitCharityPocPage() {
                 <div style={{ marginTop: 6, fontFamily: "'Source Code Pro', monospace", fontSize: 24 }}>{scoped.events.length}</div>
               </div>
               <div className="oc-card" style={{ padding: 14 }}>
-                <div style={{ fontFamily: "'Source Code Pro', monospace", color: COLORS.textSecondary, fontSize: 10 }}>Critical Alerts</div>
+                <div style={{ fontFamily: "'Source Code Pro', monospace", color: COLORS.textSecondary, fontSize: 10 }}>Critical alerts (predefined)</div>
                 <div style={{ marginTop: 6, fontFamily: "'Source Code Pro', monospace", fontSize: 24, color: criticalAlerts.length ? COLORS.critical : COLORS.high }}>{criticalAlerts.length}</div>
               </div>
               <div className="oc-card" style={{ padding: 14 }}>
                 <div style={{ fontFamily: "'Source Code Pro', monospace", color: COLORS.textSecondary, fontSize: 10 }}>Simulated links</div>
                 <div style={{ marginTop: 6, fontFamily: "'Source Code Pro', monospace", fontSize: 20, color: chainIntact(scoped.events) ? COLORS.high : COLORS.low }}>
-                  {chainIntact(scoped.events) ? 'INTACT' : 'BROKEN'}
+                  {chainIntact(scoped.events) ? 'INTACT (simulated)' : 'BROKEN (simulated)'}
                 </div>
               </div>
             </div>
@@ -585,7 +585,7 @@ export default function OrbitCharityPocPage() {
             <div className="oc-card" style={{ padding: 16 }}>
               <div style={{ fontFamily: "'Source Code Pro', monospace", fontSize: 10, color: COLORS.teal, letterSpacing: '0.08em' }}>MULTI-ROLE INDIVIDUAL MODEL</div>
               <div style={{ marginTop: 8, fontFamily: "'Source Sans 3', sans-serif", color: COLORS.textSecondary, fontSize: 14, lineHeight: 1.6 }}>
-                Margaret appears across donor, volunteer, service user, and NHS referral data domains. Orbit tracks role separation with a pseudonymous OII and flags cross-domain bleed as CRITICAL.
+                Margaret appears across donor, volunteer, service user, and NHS referral data domains. In this simulation, a pseudonymous OII separates her roles and predefined alerts mark cross-domain bleed as CRITICAL.
               </div>
             </div>
 
@@ -642,7 +642,7 @@ export default function OrbitCharityPocPage() {
                       scopes: {event.scopes.join(', ')}
                     </div>
                     <div style={{ marginTop: 8, fontFamily: "'Source Code Pro', monospace", fontSize: 11, color: COLORS.textSecondary }}>
-                      prev: {shortHash(event.previousHash)} · hash: {shortHash(event.eventHash)} · sig: {shortHash(event.signature)}
+                      simulated · prev: {shortHash(event.previousHash)} · hash: {shortHash(event.eventHash)} · sig: {shortHash(event.signature)}
                     </div>
                   </div>
                 );
@@ -693,7 +693,7 @@ export default function OrbitCharityPocPage() {
 
         {activeTab === 'alerts' && (
           <div className="oc-card" style={{ padding: 16 }}>
-            <div style={{ fontFamily: "'Source Sans 3', sans-serif", fontSize: 20, fontWeight: 700, marginBottom: 12 }}>Alerts</div>
+            <div style={{ fontFamily: "'Source Sans 3', sans-serif", fontSize: 20, fontWeight: 700, marginBottom: 12 }}>Alerts (predefined examples)</div>
             <div style={{ display: 'grid', gap: 10 }}>
               {scoped.alerts.map((alert) => {
                 const as = severityStyle(alert.severity);
@@ -732,7 +732,7 @@ export default function OrbitCharityPocPage() {
                 <div style={{ fontFamily: "'Source Code Pro', monospace", fontSize: 10, color: COLORS.textSecondary }}>Deterministic metric based on multi-role OIIs</div>
               </div>
               <div className="oc-card" style={{ padding: 14 }}>
-                <div style={{ fontFamily: "'Source Sans 3', sans-serif", fontWeight: 600 }}>Critical Alerts</div>
+                <div style={{ fontFamily: "'Source Sans 3', sans-serif", fontWeight: 600 }}>Critical alerts (predefined)</div>
                 <div style={{ marginTop: 8, fontFamily: "'Source Code Pro', monospace", fontSize: 30, color: COLORS.critical }}>{criticalAlerts.length}</div>
                 <div style={{ fontFamily: "'Source Code Pro', monospace", fontSize: 10, color: COLORS.textSecondary }}>CROSS_DOMAIN + GRATEFUL_PATIENT</div>
               </div>

@@ -1,7 +1,7 @@
 /**
- * Orbit API: External Verifier (Mock)
- * POST /api/orbit/verify/external - Simulate external verification service
- * Demonstrates request-response proof loops
+ * Orbit API: simulated verifier
+ * POST /api/orbit/verify/external - Orbit re-checks its own HMAC signature with its own secret.
+ * No external party is involved (D-SITE-102).
  */
 
 import { eventSecret } from '@/lib/orbit/orgKeys';
@@ -10,6 +10,7 @@ import { getOrg } from '@/lib/orbit/db-admin';
 import { verifyEventSignature, hashEvent } from '@/lib/orbit/signatures';
 import { verifySession } from '@/lib/orbit/auth';
 import crypto from 'crypto';
+import { SIMULATED_VERIFIER_LABEL } from '@/lib/orbit/claims';
 
 export async function POST(request) {
   try {
@@ -48,9 +49,7 @@ export async function POST(request) {
       );
     }
 
-    // Simulate external verifier processing
-    // In production, this would be a separate service/API
-    const verifierName = 'Simulated verifier · Orbit v1';
+    const verifierName = SIMULATED_VERIFIER_LABEL;
     const verifiedAt = new Date().toISOString();
 
     // Verify event signature
@@ -66,27 +65,28 @@ export async function POST(request) {
     // Overall verification result
     const verified = signatureValid && eventHashValid !== false;
 
-    // Generate proof token (simulated)
-    const proofData = {
+    const responseData = {
       eventId: event.eventId,
       verifiedAt,
       signatureValid,
       eventHashValid,
       verifierName,
     };
-    const proof = crypto.createHash('sha256')
-      .update(JSON.stringify(proofData))
+    const responseHash = crypto.createHash('sha256')
+      .update(JSON.stringify(responseData))
       .digest('hex');
 
     return NextResponse.json({
       success: true,
+      simulated: true,
+      external: false,
       verified,
       linksChecked: false,
       verifierName,
       verifiedAt,
       signatureValid,
       eventHashValid,
-      proof: `proof:${proof}`,
+      responseHash,
       metadata: {
         eventId: event.eventId,
         orgId: event.orgId,
@@ -94,9 +94,9 @@ export async function POST(request) {
       },
     });
   } catch (error) {
-    console.error('Error in external verification:', error);
+    console.error('Error in simulated verification:', error);
     return NextResponse.json(
-      { error: 'Failed to verify externally' },
+      { error: 'Simulated verification failed' },
       { status: 500 }
     );
   }
