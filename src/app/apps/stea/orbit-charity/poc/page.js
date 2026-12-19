@@ -107,8 +107,8 @@ function makeSeedEvents() {
     [9, 'CONSENT_GRANTED', 'donor', 'charity_crm', 'contact_details,giving_segment,campaign_history', 'direct_mail_appeal', null],
     [10, 'DATA_SHARED', 'donor', 'mailing_house', 'contact_details,giving_segment,campaign_history', 'q4_christmas_appeal', null],
     [11, 'CONSENT_REVOKED', 'donor', 'charity_crm', 'communication_preferences', 'donor_opt_out_email', null],
-    [12, 'DATA_USED', 'donor', 'charity_crm', 'contact_details,communication_preferences', 'fundraising_email_campaign', { type: 'GDPR_VIOLATION', severity: 'HIGH', message: 'Fundraising email sent after consent revocation.' }],
-    [13, 'DATA_SHARED', 'donor', 'wealth_screener', 'contact_details,wealth_screening_data', 'major_donor_prospecting', { type: 'NO_CONSENT', severity: 'HIGH', message: 'Wealth screening shared without explicit consent.' }],
+    [12, 'DATA_USED', 'donor', 'charity_crm', 'contact_details,communication_preferences', 'fundraising_email_campaign', { type: 'PREFERENCE_REVIEW', severity: 'HIGH', message: 'Fundraising email sent after consent revocation.' }],
+    [13, 'DATA_SHARED', 'donor', 'wealth_screener', 'contact_details,wealth_screening_data', 'major_donor_prospecting', { type: 'REVIEW_BASIS', severity: 'HIGH', message: 'Review the basis for sharing wealth screening data.' }],
     [14, 'CROSS_DOMAIN_ACCESS_ATTEMPT', 'mixed', 'charity_crm', 'diagnosis_type,service_engagement', 'appeal_personalisation', { type: 'CROSS_DOMAIN_VIOLATION', severity: 'CRITICAL', message: 'Service user data accessed by donor domain.' }],
     [15, 'DATA_SHARED', 'mixed', 'charity_crm', 'nhs_pathway_data', 'grateful_patient_fundraising', { type: 'GRATEFUL_PATIENT_VIOLATION', severity: 'CRITICAL', message: 'NHS pathway data shared into donor context.' }],
     [16, 'VERIFICATION_REQUESTED', 'mixed', 'charity_crm', 'all_domains', 'internal_audit_preparation', null],
@@ -210,10 +210,10 @@ function wallStatus(events) {
   const hasServiceToDonor = events.some((event) => event.blockIndex === 14 || event.alert?.type === 'CROSS_DOMAIN_VIOLATION');
   const hasNhsToDonor = events.some((event) => event.blockIndex === 15 || event.alert?.type === 'GRATEFUL_PATIENT_VIOLATION');
   return [
-    { pair: 'Service User -> Donor', state: hasServiceToDonor ? 'BREACH DETECTED' : 'WALL INTACT' },
-    { pair: 'NHS Referral -> Donor', state: hasNhsToDonor ? 'BREACH DETECTED' : 'WALL INTACT' },
-    { pair: 'Service User -> Volunteer', state: 'WALL INTACT' },
-    { pair: 'NHS Referral -> Volunteer', state: 'WALL INTACT' },
+    { pair: 'Service User -> Donor', state: hasServiceToDonor ? 'REVIEW FLAG' : 'NO EXAMPLE FLAG' },
+    { pair: 'NHS Referral -> Donor', state: hasNhsToDonor ? 'REVIEW FLAG' : 'NO EXAMPLE FLAG' },
+    { pair: 'Service User -> Volunteer', state: 'NO EXAMPLE FLAG' },
+    { pair: 'NHS Referral -> Volunteer', state: 'NO EXAMPLE FLAG' },
   ];
 }
 
@@ -405,18 +405,18 @@ export default function OrbitCharityPocPage() {
   function downloadEvidencePack() {
     const walls = wallStatus(scoped.events);
     const payload = {
-      watermark: tier === 'public' ? 'DEMO DATASET - ICO WALKTHROUGH ONLY' : undefined,
+      watermark: 'FICTIONAL WALKTHROUGH ONLY. Browser data, simulated signatures and illustrative alerts.',
       generatedAt: new Date().toISOString(),
       tier,
       oii: TARGET_OII,
       cover: {
-        title: 'Orbit Charity ICO Evidence Pack',
+        title: 'Orbit Charity ICO Demo Summary',
         organisation: 'Hartwell Cancer Support (Demo)',
         dsaReference: scoped.dsa.reference,
         dsaExpiry: scoped.dsa.expiresAt,
       },
       criticalAlertSummary: criticalAlerts,
-      domainWallBreachLog: walls.filter((item) => item.state === 'BREACH DETECTED'),
+      domainWallBreachLog: walls.filter((item) => item.state === 'REVIEW FLAG'),
       events: scoped.events,
     };
 
@@ -475,7 +475,7 @@ export default function OrbitCharityPocPage() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <span style={{ border: `1px solid ${COLORS.border}`, background: COLORS.slate, color: COLORS.textSecondary, padding: '5px 8px', borderRadius: 4, fontFamily: "'Source Code Pro', monospace", fontSize: 10 }}>
-              {tier === 'public' ? 'PUBLIC / DEMO' : 'AUTHENTICATED'}
+              {tier === 'public' ? 'PUBLIC / DEMO' : 'SIGNED IN / LOCAL DEMO'}
             </span>
             {!authReady ? (
               <button className="oc-card" style={{ padding: '8px 12px', borderRadius: 6, fontSize: 13, color: COLORS.textSecondary }}>Checking auth...</button>
@@ -491,11 +491,12 @@ export default function OrbitCharityPocPage() {
         </div>
       </header>
 
+      <p className="oc-wrap" style={{ padding: '10px 20px' }}>Simulation only. Use fictional data. Events stay in this browser. Hashes, signatures and alert examples are illustrative.</p>
       {tier === 'public' && bannerVisible && (
         <div style={{ background: COLORS.tealFaint, borderBottom: `1px solid ${COLORS.teal}` }}>
           <div className="oc-wrap" style={{ padding: '10px 20px', display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
             <div style={{ fontFamily: "'Source Sans 3', sans-serif", color: COLORS.teal, fontSize: 13 }}>
-              You are viewing demo data. Sign in to post real governance events.
+              You are viewing demo data. Sign in to simulate events in this browser. Use fictional data only.
             </div>
             <button onClick={dismissBanner} style={{ border: `1px solid ${COLORS.teal}`, background: 'transparent', color: COLORS.teal, borderRadius: 4, padding: '4px 10px', fontFamily: "'Source Code Pro', monospace", fontSize: 10 }}>
               Dismiss
@@ -553,7 +554,7 @@ export default function OrbitCharityPocPage() {
                 Orbit Consent Ledger is a proof of concept addressing one of the most common and consequential data governance failures in the UK charity sector: the absence of a unified, auditable record of who consented to what, and what happened to their data after that consent was given - or withdrawn. Most charities hold data about the same individual across multiple disconnected systems - a fundraising CRM, a volunteer management platform, a case management system - each operating under different consent grounds, with no real-time view of whether active data sharing still aligns with current consent records. When the ICO comes knocking, the honest answer for most organisations is a spreadsheet, an email chain, and a hope. Orbit is built around the premise that it does not have to be.
               </div>
               <div style={{ marginTop: 10, fontFamily: "'Source Sans 3', sans-serif", fontSize: 13, color: COLORS.textSecondary, lineHeight: 1.7 }}>
-                The POC is designed for data protection officers, heads of information security, and senior charity leaders who carry personal accountability for GDPR compliance and are familiar with the ICO's enforcement history in the sector. It models a scenario that every cancer charity will recognise: a single individual - Margaret - who is simultaneously a donor, a volunteer, and a service user receiving clinical support, with an NHS referral in her pathway. Each role sits in a different database, under a different consent basis, with different permissible data flows. The POC demonstrates what happens when those boundaries are respected, what happens when they are violated, and what an immutable, tamper-evident audit trail of both looks like when you need to hand something credible to a regulator.
+                The POC is designed for data protection officers, heads of information security, and senior charity leaders who carry personal accountability for GDPR compliance and are familiar with the ICO's enforcement history in the sector. It models a scenario that every cancer charity will recognise: a single individual - Margaret - who is simultaneously a donor, a volunteer, and a service user receiving clinical support, with an NHS referral in her pathway. Each role sits in a different database, under a different consent basis, with different permissible data flows. The browser simulation uses predefined examples and illustrative signatures. A reviewer must establish what occurred and which rules apply.
               </div>
               <div style={{ marginTop: 10, fontFamily: "'Source Code Pro', monospace", color: COLORS.teal, fontSize: 10, letterSpacing: '0.07em' }}>
                 To explore: open Org Sandbox, seed data, then inspect Timeline, Alerts, Individual Timeline, and ICO Audit View.
@@ -574,7 +575,7 @@ export default function OrbitCharityPocPage() {
                 <div style={{ marginTop: 6, fontFamily: "'Source Code Pro', monospace", fontSize: 24, color: criticalAlerts.length ? COLORS.critical : COLORS.high }}>{criticalAlerts.length}</div>
               </div>
               <div className="oc-card" style={{ padding: 14 }}>
-                <div style={{ fontFamily: "'Source Code Pro', monospace", color: COLORS.textSecondary, fontSize: 10 }}>Hash Chain</div>
+                <div style={{ fontFamily: "'Source Code Pro', monospace", color: COLORS.textSecondary, fontSize: 10 }}>Simulated links</div>
                 <div style={{ marginTop: 6, fontFamily: "'Source Code Pro', monospace", fontSize: 20, color: chainIntact(scoped.events) ? COLORS.high : COLORS.low }}>
                   {chainIntact(scoped.events) ? 'INTACT' : 'BROKEN'}
                 </div>
@@ -592,9 +593,9 @@ export default function OrbitCharityPocPage() {
               <div style={{ fontFamily: "'Source Sans 3', sans-serif", fontWeight: 700, fontSize: 18, marginBottom: 12 }}>Domain Wall Status</div>
               <div className="oc-grid-2">
                 {walls.map((wall) => (
-                  <div key={wall.pair} style={{ border: `1px solid ${wall.state === 'BREACH DETECTED' ? COLORS.criticalBorder : COLORS.border}`, background: wall.state === 'BREACH DETECTED' ? COLORS.criticalBg : COLORS.slate, borderRadius: 8, padding: 12 }}>
+                  <div key={wall.pair} style={{ border: `1px solid ${wall.state === 'REVIEW FLAG' ? COLORS.criticalBorder : COLORS.border}`, background: wall.state === 'REVIEW FLAG' ? COLORS.criticalBg : COLORS.slate, borderRadius: 8, padding: 12 }}>
                     <div style={{ fontFamily: "'Source Sans 3', sans-serif", fontSize: 13, fontWeight: 600 }}>{wall.pair}</div>
-                    <div style={{ marginTop: 6, fontFamily: "'Source Code Pro', monospace", fontSize: 11, color: wall.state === 'BREACH DETECTED' ? COLORS.critical : COLORS.high }}>{wall.state}</div>
+                    <div style={{ marginTop: 6, fontFamily: "'Source Code Pro', monospace", fontSize: 11, color: wall.state === 'REVIEW FLAG' ? COLORS.critical : COLORS.high }}>{wall.state}</div>
                   </div>
                 ))}
               </div>
@@ -721,7 +722,7 @@ export default function OrbitCharityPocPage() {
                 <div style={{ fontFamily: "'Source Sans 3', sans-serif", fontSize: 20, fontWeight: 700 }}>ICO Audit View</div>
                 <div style={{ marginTop: 4, fontFamily: "'Source Sans 3', sans-serif", fontSize: 13, color: COLORS.textSecondary }}>Includes critical alert summary, NHS boundary log, and evidence pack export.</div>
               </div>
-              <button onClick={downloadEvidencePack} style={{ border: `1px solid ${COLORS.border}`, background: COLORS.slate, color: COLORS.textPrimary, borderRadius: 6, padding: '9px 12px', fontFamily: "'Source Sans 3', sans-serif", fontSize: 13 }}>Download ICO Evidence Pack</button>
+              <button onClick={downloadEvidencePack} style={{ border: `1px solid ${COLORS.border}`, background: COLORS.slate, color: COLORS.textPrimary, borderRadius: 6, padding: '9px 12px', fontFamily: "'Source Sans 3', sans-serif", fontSize: 13 }}>Download ICO Demo Summary</button>
             </div>
 
             <div className="oc-grid-3">
@@ -792,7 +793,7 @@ export default function OrbitCharityPocPage() {
               </button>
               <button onClick={resetSandbox} style={{ border: `1px solid ${COLORS.low}`, background: 'transparent', color: COLORS.low, borderRadius: 6, padding: '8px 12px', fontFamily: "'Source Sans 3', sans-serif", fontSize: 13 }}>Reset Sandbox</button>
               <button onClick={postDemoAuditEvent} style={{ border: 'none', background: COLORS.teal, color: COLORS.obsidian, borderRadius: 6, padding: '8px 12px', fontFamily: "'Source Sans 3', sans-serif", fontSize: 13, fontWeight: 700 }}>Post Real Event</button>
-              <button onClick={downloadEvidencePack} style={{ border: `1px solid ${COLORS.border}`, background: COLORS.slate, color: COLORS.textPrimary, borderRadius: 6, padding: '8px 12px', fontFamily: "'Source Sans 3', sans-serif", fontSize: 13 }}>Download ICO Evidence Pack</button>
+              <button onClick={downloadEvidencePack} style={{ border: `1px solid ${COLORS.border}`, background: COLORS.slate, color: COLORS.textPrimary, borderRadius: 6, padding: '8px 12px', fontFamily: "'Source Sans 3', sans-serif", fontSize: 13 }}>Download ICO Demo Summary</button>
             </div>
           </div>
         )}

@@ -11,6 +11,8 @@ import { upsertOrg, getAllOrgs, getOrg } from '@/lib/orbit/db-admin';
 import { verifySession } from '@/lib/orbit/auth';
 import { makeOrgsHandlers } from '@/lib/orbit/handlers/orgs';
 
+export const dynamic = 'force-dynamic';
+
 export const { POST, GET } = makeOrgsHandlers({
   verifySession,
   getOrg,

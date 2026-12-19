@@ -53,7 +53,7 @@ test('route orgs GET: no key, hash or secret, listed or single', async () => {
 });
 
 test('route orgs POST update: the existing key is neither returned nor rewritten', async () => {
-  state.session = OTHER;
+  state.session = OWNER;
   state.orgs = [LEGACY];
   const { POST } = await route('orgs');
   const res = await POST(req({ body: { orgId: 'o1', displayName: 'Renamed' } }));

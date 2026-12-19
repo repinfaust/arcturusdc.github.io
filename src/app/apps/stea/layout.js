@@ -1,12 +1,13 @@
 'use client';
 
-import { TenantProvider } from '@/contexts/TenantContext';
-import SteaAppAccessGate from '@/components/SteaAppAccessGate';
+import dynamic from 'next/dynamic';
+import { usePathname } from 'next/navigation';
+
+const WorkspaceLayout = dynamic(() => import('./WorkspaceLayout'));
 
 export default function SteaLayout({ children }) {
-  return (
-    <TenantProvider>
-      <SteaAppAccessGate>{children}</SteaAppAccessGate>
-    </TenantProvider>
-  );
+  const pathname = usePathname();
+  // The public exercise has no tenant or Firebase dependency. All descendants keep the gate.
+  if (pathname === '/apps/stea/orbit' || pathname === '/stea/orbit') return children;
+  return <WorkspaceLayout>{children}</WorkspaceLayout>;
 }

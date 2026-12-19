@@ -4,22 +4,25 @@
  * GET /api/orbit/snapshots - Get snapshot by pointer or latest for user/org
  */
 
+import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { createSnapshot, getSnapshot, getLatestSnapshot, addLedgerEvent, getOrg } from '@/lib/orbit/db-admin';
 import { hashSnapshot, signEvent } from '@/lib/orbit/signatures';
 import { generateEventId } from '@/lib/orbit/eventTypes';
 import { verifySession } from '@/lib/orbit/auth';
-import { canReadUserRecords } from '@/lib/orbit/owner';
+import { canReadUserRecords, canWriteUserRecords } from '@/lib/orbit/owner';
 import { authenticateOrg } from '@/lib/orbit/orgAuth';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
   try {
     // Verify user session first
-    const session = await verifySession(request);
+    const session = await verifySession(request, 'orbit');
     if (!session.authenticated) {
       return NextResponse.json(
         { error: session.error || 'Authentication required' },
-        { status: 401 }
+        { status: session?.status || 401 }
       );
     }
 
@@ -31,7 +34,18 @@ export async function POST(request) {
 
     const body = await request.json();
     const { org } = auth;
-    const { userId, data, scopes } = body;
+    if (!canWriteUserRecords(session, org, body.userId)) {
+      return NextResponse.json({ error: 'User outside authorised scope' }, { status: 403 });
+    }
+    const { userId, scopes } = body;
+    if (org.isSandbox && body.data !== undefined) {
+      return NextResponse.json({ error: 'Sandbox profiles use fixed fictional data only' }, { status: 400 });
+    }
+    const data = org.isSandbox ? { name: 'Example User', creditScore: 712 } : body.data;
+    if (!Array.isArray(scopes) || !scopes.length || scopes.length > 32 ||
+        !scopes.every(value => typeof value === 'string' && /^[a-z0-9_]{1,64}$/.test(value))) {
+      return NextResponse.json({ error: 'Invalid snapshot scopes' }, { status: 400 });
+    }
 
     if (!userId || !data || !scopes) {
       return NextResponse.json(
@@ -43,7 +57,7 @@ export async function POST(request) {
     // Get latest snapshot to determine version
     const latest = await getLatestSnapshot(userId, org.orgId);
     const version = latest ? latest.version + 1 : 1;
-    const snapshotId = `${org.orgId}_v${version}`;
+    const snapshotId = `${org.orgId}_v${version}_${randomUUID()}`;
 
     // Compute hash
     const snapshotHash = hashSnapshot(data);
@@ -54,6 +68,7 @@ export async function POST(request) {
       userId,
       orgId: org.orgId,
       version,
+      snapshotHash,
       data,
       createdBy: org.orgId,
     };
@@ -71,7 +86,7 @@ export async function POST(request) {
       snapshotHash,
       hashAlgorithm: 'SHA-256',
       scopes: Array.isArray(scopes) ? scopes : [scopes],
-      signingKeyId: `org-${org.orgId}-key-1`,
+      signingKeyId: org.signingKeyId,
     };
 
     event.signature = signEvent(event, org.signingSecret);

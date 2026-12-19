@@ -30,7 +30,10 @@ export function makeResetHandler({ verifySession, getDb, json }) {
 
       const body = await request.json();
       const userId = body.userId || DEMO_USER_ID;
-      const deleteOrgs = body.deleteOrgs || false;
+      if (userId !== DEMO_USER_ID) {
+        return json({ error: 'Reset is limited to the shared sandbox' }, { status: 403 });
+      }
+      const deleteOrgs = body.deleteOrgs === true;
 
       async function deleteInBatches(query) {
         const docs = (await query.get()).docs;

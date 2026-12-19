@@ -41,31 +41,27 @@ export const COLLECTIONS = COLLECTION_NAMES;
 /**
  * Create or update an organisation
  */
-export async function upsertOrg(orgData) {
-  const adminDb = getAdminDb();
+export async function upsertOrg(orgData, { create, previousKeyId }) {
+  const db = getAdminDb();
   const FieldValue = getFieldValue();
-  const orgsRef = adminDb.collection(COLLECTIONS.ORGS);
-  const snapshot = await orgsRef.where('orgId', '==', orgData.orgId).get();
-
-  if (snapshot.empty) {
-    // Create new org
-    const cleanedData = removeUndefined(orgData);
-    const docRef = await orgsRef.add({
-      ...cleanedData,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    return docRef.id;
-  } else {
-    // Update existing org
-    const docRef = snapshot.docs[0].ref;
-    const cleanedData = removeUndefined(orgData);
-    await docRef.update({
-      ...cleanedData,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    return docRef.id;
-  }
+  const orgs = db.collection(COLLECTIONS.ORGS);
+  return db.runTransaction(async tx => {
+    const matches = await tx.get(orgs.where('orgId', '==', orgData.orgId));
+    const data = { ...removeUndefined(orgData), updatedAt: FieldValue.serverTimestamp() };
+    if (create) {
+      if (!matches.empty) throw new Error('Organisation already exists');
+      const ref = orgs.doc(orgData.orgId);
+      tx.create(ref, { ...data, createdAt: FieldValue.serverTimestamp() });
+      return ref.id;
+    }
+    if (matches.size !== 1 || matches.docs[0].data().signingKeyId !== previousKeyId) {
+      throw new Error('Organisation changed during update');
+    }
+    const ref = matches.docs[0].ref;
+    if (orgData.apiKeyHash) data.apiKey = FieldValue.delete();
+    tx.update(ref, data);
+    return ref.id;
+  });
 }
 
 /**

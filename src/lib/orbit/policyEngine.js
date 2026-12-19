@@ -23,7 +23,7 @@ export async function checkEventPolicies(event) {
         violations.push({
           type: 'NO_CONSENT',
           scope,
-          message: `Data used/shared without consent for scope: ${scope}`,
+          message: `No current sandbox grant recorded for scope: ${scope}`,
         });
       }
     }
@@ -44,7 +44,7 @@ export async function checkEventPolicies(event) {
   // Check snapshot hash integrity
   if (event.snapshotPointer && event.snapshotHash) {
     const snapshot = await getSnapshot(event.snapshotPointer);
-    if (snapshot) {
+    if (snapshot && snapshot.userId === event.userId && snapshot.orgId === event.orgId) {
       const isValid = verifySnapshotHash(snapshot.data, event.snapshotHash);
       if (!isValid) {
         violations.push({
@@ -53,6 +53,8 @@ export async function checkEventPolicies(event) {
           message: 'Snapshot hash mismatch - possible tampering',
         });
       }
+    } else {
+      violations.push({ type: 'MISSING_SNAPSHOT', message: 'No matching snapshot available for this declaration' });
     }
   }
 

@@ -8,6 +8,8 @@ import { getConsentState } from '@/lib/orbit/db-admin';
 import { verifySession } from '@/lib/orbit/auth';
 import { canReadUserRecords } from '@/lib/orbit/owner';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request) {
   try {
     // Verify session

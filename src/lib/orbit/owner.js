@@ -26,3 +26,9 @@ export function canReadUserRecords(session, userId) {
   if (!session?.authenticated) return false;
   return isOrbitOwner(session) || userId === SANDBOX_USER_ID;
 }
+
+// Sandbox organisations cannot target private records, including in an owner session.
+export function canWriteUserRecords(session, org, userId) {
+  return typeof userId === 'string' && !!userId &&
+    (org?.isSandbox ? session?.authenticated && userId === SANDBOX_USER_ID : isOrbitOwner(session));
+}

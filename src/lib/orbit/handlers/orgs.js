@@ -3,96 +3,73 @@
  * POST /api/orbit/orgs - Create or update an organisation
  * GET /api/orbit/orgs - List all organisations, or one by ?orgId=
  *
- * Credentials: the API key is stored as a sha256 hash (K1) and shown once, on creation, together
- * with the signing secret. An update never returns or rewrites either (K5). GET returns
- * publicOrgView only, with no key, hash or secret (K3).
- * Dependencies are injected so the handlers are tested without Firebase or Next.
+ * Creation returns only the API key once. HMAC secrets never leave the server.
+ * Existing sandbox credentials can only be replaced by an explicit owner action.
  */
-
 import crypto from 'crypto';
 import { publicOrgView, storedKeyFields } from '../orgKeys.js';
-
-// For demo/PoC: deterministic credentials for the four demo orgs, so resetting and re-seeding
-// doesn't break signature verification. K4 (D-SITE-047): these are in source; rotate them if
-// the repository is public. Every other org gets random credentials.
-const DEMO_CREDENTIALS = {
-  'experian': {
-    apiKey: 'org_demo_experian_12345',
-    signingSecret: 'demo_secret_experian_' + 'a'.repeat(32),
-  },
-  'challenger_bank': {
-    apiKey: 'org_demo_challenger_12345',
-    signingSecret: 'demo_secret_challenger_' + 'b'.repeat(32),
-  },
-  'broker_app': {
-    apiKey: 'org_demo_broker_12345',
-    signingSecret: 'demo_secret_broker_' + 'c'.repeat(32),
-  },
-  'healthcare_provider': {
-    apiKey: 'org_demo_healthcare_12345',
-    signingSecret: 'demo_secret_healthcare_' + 'd'.repeat(32),
-  },
-};
-
-function generateCredentials(orgId) {
-  if (DEMO_CREDENTIALS[orgId]) {
-    return DEMO_CREDENTIALS[orgId];
-  }
-  return {
-    apiKey: `org_${crypto.randomBytes(16).toString('hex')}`,
-    signingSecret: crypto.randomBytes(32).toString('hex'),
-  };
-}
+import { DEMO_ORGS } from '../orgAuth.js';
+import { isOrbitOwner } from '../owner.js';
 
 export function makeOrgsHandlers({ verifySession, getOrg, getAllOrgs, upsertOrg, now, toTimestamp, json }) {
   const unauthenticated = (session) =>
-    json({ error: session?.error || 'Authentication required' }, { status: 401 });
+    json({ error: session?.error || 'Authentication required' }, { status: session?.status || 401 });
 
   async function POST(request) {
     try {
-      const session = await verifySession(request);
+      const session = await verifySession(request, 'orbit');
       if (!session?.authenticated) return unauthenticated(session);
 
       const body = await request.json();
       const { orgId, displayName, scopes } = body;
-      if (!orgId || !displayName) {
-        return json({ error: 'orgId and displayName are required' }, { status: 400 });
+      if (typeof orgId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(orgId) ||
+          typeof displayName !== 'string' || !displayName.trim() || displayName.length > 100) {
+        return json({ error: 'Invalid organisation' }, { status: 400 });
       }
-
+      if (orgId === 'repinfaust-evidence' || orgId === 'system') {
+        return json({ error: 'Reserved organisation' }, { status: 403 });
+      }
+      const demo = DEMO_ORGS.includes(orgId);
+      const renew = body.renew === true;
+      if ((renew && (!demo || !isOrbitOwner(session))) || (body.isSandbox === false && !isOrbitOwner(session))) {
+        return json({ error: 'Owner required' }, { status: 403 });
+      }
       const existing = await getOrg(orgId);
-
-      // Set key expiration to 90 days from now (signatures expire unless re-keyed)
-      const keyExpiresAt = now();
-      keyExpiresAt.setDate(keyExpiresAt.getDate() + 90);
-
-      const orgData = {
-        orgId,
-        displayName,
-        scopes: scopes || {},
-        isSandbox: body.isSandbox !== false, // Default to sandbox for PoC
-        keyExpiresAt: toTimestamp(keyExpiresAt),
-        signingKeyId: `org-${orgId}-key-1`, // Key version identifier
-      };
-
-      let shownOnce = {};
-      if (!existing) {
-        const credentials = generateCredentials(orgId);
-        Object.assign(orgData, storedKeyFields(credentials.apiKey), { signingSecret: credentials.signingSecret });
-        shownOnce = { apiKey: credentials.apiKey, signingSecret: credentials.signingSecret };
+      if (existing && demo && !renew) {
+        // Re-seeding is idempotent. It must never extend expiry or change the stored config.
+        return json({ success: true, org: publicOrgView(existing) });
+      }
+      if (existing && !isOrbitOwner(session)) {
+        return json({ error: 'Owner required to update an organisation' }, { status: 403 });
+      }
+      if (renew && !existing?.isSandbox) {
+        return json({ error: 'Choose an existing demo organisation' }, { status: 400 });
       }
 
-      const docId = await upsertOrg(orgData);
-
-      return json({
-        success: true,
-        org: {
-          id: docId,
-          orgId,
-          displayName,
-          scopes: orgData.scopes,
-          ...(existing ? { apiKey: '[REDACTED]', signingSecret: '[REDACTED]' } : shownOnce),
-        },
-      });
+      if (scopes !== undefined && (!scopes || typeof scopes !== 'object' || Array.isArray(scopes) ||
+          Object.keys(scopes).length > 32 || !Object.entries(scopes).every(([key, values]) =>
+            /^[a-zA-Z0-9_]{1,64}$/.test(key) && Array.isArray(values) && values.length <= 32 &&
+            values.every(v => typeof v === 'string' && /^[a-zA-Z0-9_]{1,64}$/.test(v))))) {
+        return json({ error: 'Invalid organisation scopes' }, { status: 400 });
+      }
+      const orgData = renew ? { orgId } : { orgId, displayName, scopes: scopes || {} };
+      let apiKey;
+      if (!existing || renew) {
+        apiKey = 'org_' + crypto.randomBytes(16).toString('hex');
+        Object.assign(orgData, storedKeyFields(apiKey), {
+          isSandbox: demo || body.isSandbox !== false,
+          signingSecret: crypto.randomBytes(32).toString('hex'),
+          signingKeyId: demo ? 'sandbox-' + crypto.randomUUID() : 'org-' + orgId + '-key-1',
+          keyExpiresAt: toTimestamp(new Date(now().getTime() + 90 * 86400000)),
+        });
+        if (renew) {
+          orgData.retiredSecrets = [...(existing.retiredSecrets || []),
+            { id: existing.signingKeyId, secret: existing.signingSecret }];
+        }
+      }
+      const id = await upsertOrg(orgData, { create: !existing, previousKeyId: existing?.signingKeyId });
+      return json({ success: true, org: { id, orgId, displayName, scopes: orgData.scopes, apiKey } },
+        { headers: { 'Cache-Control': 'no-store' } });
     } catch (error) {
       console.error('Error creating/updating org:', error?.code || error?.name || 'error');
       return json({ error: 'Failed to create/update organisation' }, { status: 500 });

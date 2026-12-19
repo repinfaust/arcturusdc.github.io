@@ -29,12 +29,8 @@ function parseLogFile(filename, content) {
       return parseGenericLog(content);
     }
   } catch (error) {
-    console.error(`Error parsing log file ${filename}:`, error);
-    return {
-      type: 'unknown',
-      entries: [],
-      raw: content.substring(0, 1000), // Store first 1000 chars
-    };
+    if (error instanceof SyntaxError || error instanceof TypeError) return null;
+    throw error;
   }
 }
 
@@ -131,17 +127,25 @@ function parseGenericLog(content) {
 
 export async function POST(request) {
   try {
-    const session = await verifySession(request);
+    const session = await verifySession(request, 'ai-act');
     if (!session.authenticated) {
       return NextResponse.json(
         { error: session.error || 'Authentication required' },
-        { status: 401 }
+        { status: session?.status || 401 }
       );
+    }
+
+    const signingSecret = process.env.ORBIT_SYSTEM_SECRET;
+    if (!signingSecret || signingSecret.trim().length < 32) {
+      return NextResponse.json({ error: 'AI demo signing is not configured' }, { status: 503 });
     }
 
     const formData = await request.formData();
     const files = formData.getAll('logs');
 
+    if (files.length > 10 || files.some(file => typeof file.text !== 'function' || file.size > 512 * 1024)) {
+      return NextResponse.json({ error: 'Upload up to ten synthetic files of 512 KiB each' }, { status: 413 });
+    }
     if (files.length === 0) {
       return NextResponse.json(
         { error: 'No files provided' },
@@ -158,6 +162,11 @@ export async function POST(request) {
       const content = await file.text();
       
       const parsed = parseLogFile(filename, content);
+      if (!parsed?.entries?.length || parsed.entries.some(entry =>
+          !entry || typeof entry !== 'object' || Array.isArray(entry))) {
+        return NextResponse.json({ error: 'No usable log records in file. Check the format.',
+          saved: ingestedLogs.length }, { status: 422 });
+      }
       
       // Store in Firestore
       const logDoc = {
@@ -169,7 +178,7 @@ export async function POST(request) {
         uploadedBy: session.user.uid,
       };
 
-      const docRef = await logsRef.add(logDoc);
+      const docRef = logsRef.doc();
       
       // Create ledger event for log ingestion
       const event = {
@@ -183,10 +192,10 @@ export async function POST(request) {
         signingKeyId: 'system-key-1',
       };
 
-      event.signature = signEvent(event, process.env.ORBIT_SYSTEM_SECRET || 'demo_system_secret_' + 'x'.repeat(32));
+      event.signature = signEvent(event, signingSecret);
       
       // Get previous event for hash chain
-      try {
+      {
         const { getLatestEvent } = await import('@/lib/orbit/db-admin');
         const previousEvent = await getLatestEvent(session.user.uid, 'system');
         if (previousEvent && previousEvent.eventHash) {
@@ -199,17 +208,17 @@ export async function POST(request) {
         if (computedHash) {
           event.eventHash = computedHash;
         }
-      } catch (error) {
-        console.error('Error setting up hash chain:', error);
-        event.blockIndex = 1;
       }
 
       const eventsRef = db.collection(COLLECTIONS.LEDGER_EVENTS);
-      await eventsRef.add({
+      const batch = db.batch();
+      batch.create(docRef, logDoc);
+      batch.create(eventsRef.doc(), {
         ...event,
         timestamp: FieldValue.serverTimestamp(),
       });
 
+      await batch.commit();
       ingestedLogs.push({
         id: docRef.id,
         filename,
@@ -226,7 +235,7 @@ export async function POST(request) {
   } catch (error) {
     console.error('Error ingesting logs:', error);
     return NextResponse.json(
-      { error: 'Failed to ingest logs', details: error.message },
+      { error: 'Failed to ingest logs' },
       { status: 500 }
     );
   }

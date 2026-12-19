@@ -2715,3 +2715,33 @@ rate must be reported alongside any result.
 
 Standing position unchanged: no bet until the project's end point and all five gates pass.
 Registration authorises nothing.
+
+## 2026-12-17 — Orbit credit correction walkthrough and sandbox hardening (D-SITE-101)
+
+David requested a demo-ready Orbit with credit files first and the security findings addressed.
+The public /apps/stea/orbit exercise and gated /apps/stea/orbit/poc use the same five fictional
+CF-017 scenarios. Determine each agency outcome from its matching correction records.
+A batch receipt cannot confirm application. Customer-visible display remains unknown.
+No public inputs, bureau connections, Firebase writes or signing claims in the exercise.
+Only the exact public Orbit route skips loading workspace providers. Protected descendants
+keep the STEa gates. The existing shared sandbox is a separate, explicit choice in the PoC.
+
+This updates the D-SITE-047 sandbox credential handling. New credentials are random.
+Return the API key once and keep signing material server-side. Deny old embedded demo
+credentials, expired, missing and revoked keys on writes. Only the verified owner can
+replace demo keys explicitly. Preserve prior signing material for historical checks.
+Re-seeding does not rotate keys. No live rotation, reset, deployment or migration was run.
+Require verified STEa workspace access for writes and restrict sandbox writes and reset
+to the shared subject. Use server-defined synthetic sandbox profiles. Surface failed policy
+checks. Preserve D-SITE-050 read boundaries and the separate owner-only evidence ledger.
+D-SITE-054 v1 limitations still apply. No private chain verification or anchoring claims
+transfer to the public exercise, the legacy export or the charity simulation.
+
+The AI prototype requires configured server signing material and derives drafts from
+the caller's stored logs. No placeholder approval if evidence is missing. Corrected
+the descriptions of registration, general-purpose model documentation, monitoring
+and quality management. The charity prototype labels local data and simulated checks.
+
+See planning/ORBIT_CREDIT_DEMO.md for presentation and credential handling.
+Local Node 24 suite, production build and desktop/mobile browser checks cover the
+synthetic case. Authorised live Firebase operations were not tested.

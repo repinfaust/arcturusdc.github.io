@@ -65,7 +65,7 @@ export default function AIActTechnicalDocumentationPage() {
   // Auth check
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setAuthLoading(false);
+      setAuthLoading(!firebaseUser);
       if (!firebaseUser) {
         router.replace('/apps/stea?next=/apps/stea/orbit/AI-Act-Technical-DocumentationBundle');
       }
@@ -73,46 +73,15 @@ export default function AIActTechnicalDocumentationPage() {
     return () => unsubscribe();
   }, [router]);
 
-  // Authorization check - must be member of Orbit POC or ArcturusDC workspace
+  const hasWorkspace = availableTenants.some(tenant =>
+    ALLOWED_TENANT_IDS.includes(tenant.id || tenant.tenantId));
   useEffect(() => {
-    // Wait for both auth and tenants to finish loading
-    if (tenantLoading || authLoading) {
-      return;
+    if (!tenantLoading && !authLoading && !hasWorkspace) {
+      router.replace('/apps/stea?error=no_access_to_ai_act_demo');
     }
+  }, [tenantLoading, authLoading, hasWorkspace, router]);
 
-    // Add a small delay to ensure tenants are fully populated after sign-in
-    const checkAccess = () => {
-      console.log('[AI Act Access Check] Available tenants:', availableTenants);
-      console.log('[AI Act Access Check] Allowed tenant IDs:', ALLOWED_TENANT_IDS);
-
-      // If no tenants available, likely still loading - don't redirect yet
-      if (!availableTenants || availableTenants.length === 0) {
-        console.log('[AI Act Access Check] No tenants loaded yet, waiting...');
-        return;
-      }
-
-      const hasAccess = availableTenants.some(
-        tenant => {
-          const tenantId = tenant.id || tenant.tenantId;
-          console.log('[AI Act Access Check] Checking tenant:', tenantId, tenant.name);
-          return ALLOWED_TENANT_IDS.includes(tenantId);
-        }
-      );
-
-      console.log('[AI Act Access Check] Has access:', hasAccess);
-
-      if (!hasAccess) {
-        console.warn('[AI Act Access Check] Access denied. User tenants:', availableTenants.map(t => ({ id: t.id, name: t.name })));
-        router.replace('/apps/stea?error=no_access_to_ai_act_demo');
-      }
-    };
-
-    // Small delay to ensure tenants are populated after auth redirect
-    const timeoutId = setTimeout(checkAccess, 100);
-    return () => clearTimeout(timeoutId);
-  }, [availableTenants, tenantLoading, authLoading, router]);
-
-  if (authLoading || tenantLoading) {
+  if (authLoading || tenantLoading || !hasWorkspace) {
     return (
       <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
         <div className="text-center">
@@ -320,13 +289,13 @@ export default function AIActTechnicalDocumentationPage() {
             (documentationBundle.oversightChain?.length > 0 ? 20 : 0) +
             (documentationBundle.training ? 20 : 0) : 0,
         },
-        annexVIII: {
+        article72: {
           score: documentationBundle ?
             (documentationBundle.logCompleteness?.totalLogs > 0 ? 33 : 0) +
             (documentationBundle.attestations?.length > 0 ? 33 : 0) +
             (documentationBundle.monitoring ? 34 : 0) : 0,
         },
-        annexXI: {
+        article17: {
           score: documentationBundle ?
             (documentationBundle.consentBasis ? 33 : 0) +
             (documentationBundle.policyCompliance ? 33 : 0) +
@@ -413,8 +382,7 @@ export default function AIActTechnicalDocumentationPage() {
             <div>
               <h1 className="text-3xl font-bold text-neutral-900">AI Act Technical Documentation</h1>
               <p className="text-sm text-neutral-600 mt-1">
-                Compliance documentation as a service for AI providers. Generate Annex IV, VIII, and XI technical documentation
-                using the Orbit Integrity Service.
+                Synthetic logs only. Uploaded files are stored in Firestore. Check all draft outputs with a reviewer.
               </p>
             </div>
             <Link
@@ -433,13 +401,12 @@ export default function AIActTechnicalDocumentationPage() {
               </div>
               <div className="flex-1">
                 <h2 className="text-base font-bold text-neutral-900 mb-2">
-                  Orbit = AI Act Compliance Documentation Infrastructure for High-Risk AI Providers
+                  Working with sample evidence
                 </h2>
                 <p className="text-sm text-neutral-700 leading-relaxed">
-                  This demo highlights our strongest early use case: <span className="font-semibold text-neutral-900">KYC and Identity Verification vendors</span>,
-                  who face immediate AI Act obligations and strict enterprise procurement requirements.
-                  The same Orbit Integrity Service applies to any high-risk AI system —
-                  <span className="font-semibold text-neutral-900"> KYC is simply the first vertical where demand is urgent and the benefits are clearest</span>.
+                  The prototype infers relationships across uploaded logs. Task examples and scores are illustrative.
+                  Annex IV concerns high-risk technical documentation. Annex VIII covers registration information.
+                  Annex XI concerns providers of general-purpose AI models. Applicability depends on role and use.
                 </p>
               </div>
             </div>
@@ -815,7 +782,7 @@ function ComplianceDashboard({ dashboardData, completenessScore, policyDeviation
 
       {/* Completeness Score */}
       <div className="bg-white rounded-2xl border border-neutral-200 p-6">
-        <h2 className="text-2xl font-bold text-neutral-900 mb-4">AI Act Compliance Completeness</h2>
+        <h2 className="text-2xl font-bold text-neutral-900 mb-4">Log coverage</h2>
         <div className="flex items-center space-x-6">
           <div className="flex-shrink-0">
             <div className="relative w-32 h-32">
@@ -848,8 +815,7 @@ function ComplianceDashboard({ dashboardData, completenessScore, policyDeviation
           </div>
           <div className="flex-1">
             <p className="text-sm text-neutral-600 mb-4">
-              This score reflects compliance with AI Act requirements for technical documentation (Annex IV),
-              post-market monitoring (Annex VIII), and quality management systems (Annex XI).
+              This score counts five data checks. A reviewer still needs to check coverage and accuracy.
             </p>
             <div id="compliance-actions" className="flex gap-3">
               <button
@@ -925,9 +891,9 @@ function DocumentationBundles({ documentationBundle, onDownloadBundle, truncateH
   const bundleOutputs = [
     { id: 'training', name: 'TrainingDataSummary.pdf', description: 'Training data summary and preprocessing documentation', annex: 'Annex IV' },
     { id: 'lineage', name: 'DecisionLineage.json', description: 'Complete decision lineage from input to output', annex: 'Annex IV' },
-    { id: 'oversight', name: 'HumanOversightEvidence.pdf', description: 'Human oversight and intervention evidence', annex: 'Annex VIII' },
+    { id: 'oversight', name: 'HumanOversightEvidence.pdf', description: 'Human oversight and intervention evidence', annex: 'Reviewer input' },
     { id: 'trace', name: 'ModelExecutionTrace.md', description: 'Model execution trace and inference logs', annex: 'Annex IV' },
-    { id: 'full', name: 'FullTechnicalDocumentationBundle.json', description: 'Complete AI Act technical documentation bundle', annex: 'Annex IV, VIII, XI' },
+    { id: 'full', name: 'FullTechnicalDocumentationBundle.json', description: 'Combined documentation draft', annex: 'Draft' },
   ];
 
   return (
@@ -935,7 +901,7 @@ function DocumentationBundles({ documentationBundle, onDownloadBundle, truncateH
       <div className="bg-white rounded-2xl border border-neutral-200 p-6">
         <h2 className="text-2xl font-bold text-neutral-900 mb-2">AI Act Documentation Bundle Generator</h2>
         <p className="text-sm text-neutral-600 mb-6">
-          Orbit automatically generates regulator-ready documentation bundles that comply with AI Act Annexes IV, VIII, and XI.
+          Generate a JSON draft from sample records. Review each inference against source evidence.
         </p>
 
         {/* Bundle Outputs */}
@@ -958,7 +924,7 @@ function DocumentationBundles({ documentationBundle, onDownloadBundle, truncateH
                       {output.annex}
                     </span>
                     <span className="text-xs text-neutral-500">
-                      AI Act Compliant
+                      Draft for review
                     </span>
                   </div>
                 </div>
@@ -988,20 +954,20 @@ function DocumentationBundles({ documentationBundle, onDownloadBundle, truncateH
               <div className="bg-neutral-50 rounded-lg p-4">
                 <div className="text-sm text-neutral-500">Generated At</div>
                 <div className="text-lg font-semibold text-neutral-900">
-                  {documentationBundle.generatedAt 
-                    ? new Date(documentationBundle.generatedAt).toLocaleString()
+                  {documentationBundle.metadata?.generatedAt
+                    ? new Date(documentationBundle.metadata?.generatedAt).toLocaleString()
                     : 'N/A'}
                 </div>
               </div>
             </div>
 
-            {/* AI Act Annex Compliance */}
+            {/* Topics for review */}
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-              <div className="font-semibold text-blue-900 mb-2">AI Act Annex Compliance</div>
+              <div className="font-semibold text-blue-900 mb-2">Topics for review</div>
               <div className="space-y-2 text-sm text-blue-800">
-                <div>✓ <strong>Annex IV:</strong> Technical Documentation (inputs, outputs, model version, oversight chain)</div>
-                <div>✓ <strong>Annex VIII:</strong> Post-Market Monitoring Evidence (log completeness, attestations)</div>
-                <div>✓ <strong>Annex XI:</strong> Quality Management System Artefacts (consent basis, policy compliance)</div>
+                <div><strong>Annex IV:</strong> Technical Documentation (inputs, outputs, model version, oversight chain)</div>
+                <div><strong>Article 72:</strong> Post-Market Monitoring Evidence (log completeness, attestations)</div>
+                <div><strong>Article 17:</strong> Quality Management System Artefacts (consent basis, policy compliance)</div>
               </div>
             </div>
 
@@ -1034,14 +1000,14 @@ function DashboardExplainer() {
       <h2 className="text-2xl font-bold text-neutral-900 mb-4">Compliance Dashboard</h2>
       <p className="text-neutral-700 mb-6">
         The Compliance Dashboard provides a comprehensive view of your AI Act compliance status, including data sources, 
-        models, lineage maps, violations, and risk scoring. This is your regulator-ready compliance view.
+        models, lineage maps, violations, and risk scoring. This is your draft view.
       </p>
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-        <div className="font-semibold text-blue-900 mb-2">AI Act Annex Compliance</div>
+        <div className="font-semibold text-blue-900 mb-2">Topics for review</div>
         <div className="text-sm text-blue-800 space-y-1">
           <div>• <strong>Annex IV:</strong> Technical Documentation requirements</div>
-          <div>• <strong>Annex VIII:</strong> Post-Market Monitoring evidence</div>
-          <div>• <strong>Annex XI:</strong> Quality Management System artefacts</div>
+          <div>• <strong>Article 72:</strong> Post-Market Monitoring evidence</div>
+          <div>• <strong>Article 17:</strong> Quality Management System artefacts</div>
         </div>
       </div>
     </div>
@@ -1063,7 +1029,7 @@ function ComplianceWorkflowExplainer() {
           <div>✓ Model executed without version change approval</div>
           <div>✓ Training data summary missing</div>
           <div>✓ Feature distribution drift exceeds threshold</div>
-          <div>✓ Annex VIII violation: missing input logs for executions</div>
+          <div>Sample review flag for missing input logs for executions</div>
         </div>
       </div>
     </div>
@@ -1091,7 +1057,7 @@ function ComplianceWorkflow({ dashboardData, policyDeviations, documentationBund
       type: 'drift_detected',
       severity: 'medium',
       title: 'Data drift detected in income feature',
-      description: 'Feature distribution shift of 12% detected. Threshold: 10%. Requires investigation per Annex VIII.',
+      description: 'Feature distribution shift of 12% detected. Threshold: 10%. Check the monitoring plan.',
       action: 'Review drift analysis and update model if needed',
       dueDate: '2024-11-18',
       status: 'open',
@@ -1120,8 +1086,8 @@ function ComplianceWorkflow({ dashboardData, policyDeviations, documentationBund
       id: 5,
       type: 'monitoring_gap',
       severity: 'low',
-      title: 'Annex VIII monitoring gap: missing execution logs',
-      description: '3 model executions in last 7 days missing input/output logs. Required for post-market monitoring.',
+      title: 'Article 72 monitoring gap: missing execution logs',
+      description: '3 model executions in last 7 days missing input/output logs. Check the monitoring plan.',
       action: 'Ensure all executions are logged via orbit.log_execution()',
       dueDate: '2024-11-19',
       status: 'open',
@@ -1239,15 +1205,14 @@ function BundlesExplainer() {
     <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl border-2 border-blue-200 p-8">
       <h2 className="text-2xl font-bold text-neutral-900 mb-4">AI Act Documentation Bundle Generator</h2>
       <p className="text-neutral-700 mb-6">
-        Orbit automatically generates regulator-ready documentation bundles that comply with AI Act requirements. 
-        Each bundle includes all necessary documentation for regulatory submission.
+        The draft lists observed records and inferred relationships. Confirm the legal requirements separately.
       </p>
       <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-        <div className="font-semibold text-green-900 mb-2">Compliance Coverage</div>
+        <div className="font-semibold text-green-900 mb-2">Review topics</div>
         <div className="text-sm text-green-800 space-y-1">
-          <div>✓ <strong>Annex IV:</strong> Technical Documentation (inputs, outputs, model version, oversight chain)</div>
-          <div>✓ <strong>Annex VIII:</strong> Post-Market Monitoring Evidence (log completeness, attestations)</div>
-          <div>✓ <strong>Annex XI:</strong> Quality Management System Artefacts (consent basis, policy compliance)</div>
+          <div><strong>Annex IV:</strong> Technical Documentation (inputs, outputs, model version, oversight chain)</div>
+          <div><strong>Article 72:</strong> Post-Market Monitoring Evidence (log completeness, attestations)</div>
+          <div><strong>Article 17:</strong> Quality Management System Artefacts (consent basis, policy compliance)</div>
         </div>
       </div>
     </div>
@@ -1725,9 +1690,9 @@ function ModelCardGenerator({ documentationBundle, onExport }) {
   if (!documentationBundle) {
     return (
       <div className="bg-white rounded-2xl border border-neutral-200 p-6">
-        <h2 className="text-2xl font-bold text-neutral-900 mb-4">Model Card Generator (Annex IV-compliant)</h2>
+        <h2 className="text-2xl font-bold text-neutral-900 mb-4">Model Card Generator (draft)</h2>
         <p className="text-neutral-600">
-          Generate an Annex IV-compliant model card from your ingested logs. Model cards are required for all high-risk AI systems.
+          Generate a draft model card from your ingested logs. Check the draft against the source records.
         </p>
         <p className="text-sm text-neutral-500 mt-2">
           Generate a documentation bundle first to create a model card.
@@ -1740,9 +1705,9 @@ function ModelCardGenerator({ documentationBundle, onExport }) {
     <div className="bg-white rounded-2xl border border-neutral-200 p-6">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-2xl font-bold text-neutral-900">Model Card Generator (Annex IV-compliant)</h2>
+          <h2 className="text-2xl font-bold text-neutral-900">Model Card Generator (draft)</h2>
           <p className="text-sm text-neutral-600 mt-1">
-            Every high-risk AI system needs a model card. Orbit automatically generates Annex IV-compliant model cards from your logs.
+            Orbit automatically generates draft model cards from your logs.
           </p>
         </div>
         <div className="flex gap-2">
@@ -1839,7 +1804,7 @@ function AnnexIVBundlePreview({ documentationBundle }) {
             <div className="text-sm text-neutral-700">
               <strong>Model Version:</strong> {documentationBundle.modelVersion || 'N/A'}<br />
               <strong>Bundle Version:</strong> {documentationBundle.metadata?.version || '1.0'}<br />
-              <strong>Generated:</strong> {documentationBundle.metadata?.generatedAt 
+              <strong>Generated:</strong> {documentationBundle.metadata?.generatedAt
                 ? new Date(documentationBundle.metadata.generatedAt).toLocaleString()
                 : 'N/A'}
             </div>
@@ -1935,13 +1900,13 @@ function ComplianceScorecard({ completenessScore, documentationBundle, onExport 
     (documentationBundle.training ? 20 : 0)
     : 0;
   
-  const annexVIIIScore = documentationBundle ?
+  const article72Score = documentationBundle ?
     (documentationBundle.logCompleteness?.totalLogs > 0 ? 33 : 0) +
     (documentationBundle.attestations?.length > 0 ? 33 : 0) +
     (documentationBundle.monitoring ? 34 : 0)
     : 0;
   
-  const annexXIScore = documentationBundle ?
+  const article17Score = documentationBundle ?
     (documentationBundle.consentBasis ? 33 : 0) +
     (documentationBundle.policyCompliance ? 33 : 0) +
     (documentationBundle.qualityManagement ? 34 : 0)
@@ -1954,7 +1919,7 @@ function ComplianceScorecard({ completenessScore, documentationBundle, onExport 
   };
 
   const getScoreLabel = (score) => {
-    if (score >= 80) return 'Complete';
+    if (score >= 80) return 'Review evidence';
     if (score >= 60) return 'Partial';
     return 'Incomplete';
   };
@@ -1963,9 +1928,9 @@ function ComplianceScorecard({ completenessScore, documentationBundle, onExport 
     <div className="bg-white rounded-2xl border border-neutral-200 p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-2xl font-bold text-neutral-900">Full Compliance Scorecard</h2>
+          <h2 className="text-2xl font-bold text-neutral-900">Sample evidence scorecard</h2>
           <p className="text-sm text-neutral-600 mt-1">
-            Executive heatmap showing AI Act Annex compliance status
+            Presence checks only. These scores cannot establish legal compliance.
           </p>
         </div>
         <button
@@ -2005,22 +1970,22 @@ function ComplianceScorecard({ completenessScore, documentationBundle, onExport 
           </div>
         </div>
 
-        {/* Annex VIII */}
+        {/* Article 72 */}
         <div className={`border-2 rounded-lg p-6 ${
-          getScoreColor(annexVIIIScore) === 'green' ? 'border-green-500 bg-green-50' :
-          getScoreColor(annexVIIIScore) === 'amber' ? 'border-amber-500 bg-amber-50' :
+          getScoreColor(article72Score) === 'green' ? 'border-green-500 bg-green-50' :
+          getScoreColor(article72Score) === 'amber' ? 'border-amber-500 bg-amber-50' :
           'border-red-500 bg-red-50'
         }`}>
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-neutral-900">Annex VIII</h3>
+            <h3 className="text-lg font-bold text-neutral-900">Article 72</h3>
             <div className={`w-4 h-4 rounded-full ${
-              getScoreColor(annexVIIIScore) === 'green' ? 'bg-green-500' :
-              getScoreColor(annexVIIIScore) === 'amber' ? 'bg-amber-500' :
+              getScoreColor(article72Score) === 'green' ? 'bg-green-500' :
+              getScoreColor(article72Score) === 'amber' ? 'bg-amber-500' :
               'bg-red-500'
             }`}></div>
           </div>
-          <div className="text-4xl font-bold text-neutral-900 mb-2">{annexVIIIScore}%</div>
-          <div className="text-sm text-neutral-600 mb-4">{getScoreLabel(annexVIIIScore)}</div>
+          <div className="text-4xl font-bold text-neutral-900 mb-2">{article72Score}%</div>
+          <div className="text-sm text-neutral-600 mb-4">{getScoreLabel(article72Score)}</div>
           <div className="text-xs text-neutral-700">
             <div className="font-semibold mb-2">Post-Market Monitoring:</div>
             <div className="space-y-1">
@@ -2031,22 +1996,22 @@ function ComplianceScorecard({ completenessScore, documentationBundle, onExport 
           </div>
         </div>
 
-        {/* Annex XI */}
+        {/* Article 17 */}
         <div className={`border-2 rounded-lg p-6 ${
-          getScoreColor(annexXIScore) === 'green' ? 'border-green-500 bg-green-50' :
-          getScoreColor(annexXIScore) === 'amber' ? 'border-amber-500 bg-amber-50' :
+          getScoreColor(article17Score) === 'green' ? 'border-green-500 bg-green-50' :
+          getScoreColor(article17Score) === 'amber' ? 'border-amber-500 bg-amber-50' :
           'border-red-500 bg-red-50'
         }`}>
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-neutral-900">Annex XI</h3>
+            <h3 className="text-lg font-bold text-neutral-900">Article 17</h3>
             <div className={`w-4 h-4 rounded-full ${
-              getScoreColor(annexXIScore) === 'green' ? 'bg-green-500' :
-              getScoreColor(annexXIScore) === 'amber' ? 'bg-amber-500' :
+              getScoreColor(article17Score) === 'green' ? 'bg-green-500' :
+              getScoreColor(article17Score) === 'amber' ? 'bg-amber-500' :
               'bg-red-500'
             }`}></div>
           </div>
-          <div className="text-4xl font-bold text-neutral-900 mb-2">{annexXIScore}%</div>
-          <div className="text-sm text-neutral-600 mb-4">{getScoreLabel(annexXIScore)}</div>
+          <div className="text-4xl font-bold text-neutral-900 mb-2">{article17Score}%</div>
+          <div className="text-sm text-neutral-600 mb-4">{getScoreLabel(article17Score)}</div>
           <div className="text-xs text-neutral-700">
             <div className="font-semibold mb-2">Quality Management:</div>
             <div className="space-y-1">
@@ -2071,7 +2036,7 @@ function SourceLogsUsed({ dashboardData }) {
     <div className="bg-white rounded-2xl border border-neutral-200 p-6">
       <h2 className="text-2xl font-bold text-neutral-900 mb-4">Source Logs Used</h2>
       <p className="text-sm text-neutral-600 mb-4">
-        Ingestion sources confirmed for Annex VIII post-market monitoring evidence
+        Ingestion sources confirmed for Article 72 post-market monitoring evidence
       </p>
       <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className={`border-2 rounded-lg p-4 ${
@@ -2448,10 +2413,10 @@ function AnnexIVBundleExample() {
       residualRisks: 'Low - mitigated through oversight and monitoring',
     },
     compliance: {
-      annexIV: 'Complete - All technical documentation provided',
-      annexVIII: 'Complete - Post-market monitoring evidence included',
-      annexXI: 'Complete - Quality management system artefacts documented',
-      dataProtection: 'GDPR compliant - Data minimization and purpose limitation applied',
+      annexIV: 'Example - All technical documentation provided',
+      article72: 'Example - Post-market monitoring evidence included',
+      article17: 'Example - Quality management system artefacts documented',
+      dataProtection: 'Example - Data minimization and purpose limitation applied',
       consentBasis: 'Legitimate interest for credit assessment (GDPR Art. 6(1)(f))',
     },
   };
@@ -2967,7 +2932,7 @@ function WhyKYCNeedsOrbitExplainer() {
               <div className="w-5 h-5 rounded-full bg-amber-500 flex items-center justify-center text-white font-bold text-xs flex-shrink-0 mt-0.5">•</div>
               <div>
                 <div className="font-semibold text-neutral-900 text-sm">Head of Compliance</div>
-                <div className="text-xs text-neutral-600">needs Annex IV-ready packs</div>
+                <div className="text-xs text-neutral-600">needs draft packs</div>
               </div>
             </div>
             <div className="flex items-start gap-2">
@@ -2984,15 +2949,13 @@ function WhyKYCNeedsOrbitExplainer() {
           <div className="bg-white rounded-lg border border-amber-200 p-3 md:p-4">
             <div className="font-semibold text-sm md:text-base text-neutral-900 mb-1 md:mb-2">High-Risk AI Systems</div>
             <div className="text-xs md:text-sm text-neutral-700">
-              KYC systems are classified as high-risk under the AI Act because they make decisions affecting fundamental rights, 
-              including access to financial services and identity verification.
+              Assess each intended use. Identity verification alone does not establish high-risk classification.
             </div>
           </div>
           <div className="bg-white rounded-lg border border-amber-200 p-3 md:p-4">
             <div className="font-semibold text-sm md:text-base text-neutral-900 mb-1 md:mb-2">Regulatory Requirements</div>
             <div className="text-xs md:text-sm text-neutral-700">
-              KYC providers must demonstrate compliance with Annex IV technical documentation requirements, including 
-              complete audit trails of all AI decisions, model versions, and human oversight.
+              Where applicable, ask for the relevant technical documentation, model history and oversight evidence.
             </div>
           </div>
           <div className="bg-white rounded-lg border border-amber-200 p-3 md:p-4">
@@ -3005,7 +2968,7 @@ function WhyKYCNeedsOrbitExplainer() {
           <div className="bg-white rounded-lg border border-amber-200 p-3 md:p-4">
             <div className="font-semibold text-sm md:text-base text-neutral-900 mb-1 md:mb-2">Competitive Advantage</div>
             <div className="text-xs md:text-sm text-neutral-700">
-              Orbit enables KYC providers to differentiate by offering regulator-ready compliance documentation, 
+              Orbit enables KYC providers to differentiate by offering draft documentation,
               reducing customer onboarding friction and audit burden.
             </div>
           </div>
@@ -3015,7 +2978,7 @@ function WhyKYCNeedsOrbitExplainer() {
         <div className="font-semibold text-sm md:text-base text-blue-900 mb-1 md:mb-2">The Problem</div>
         <div className="text-xs md:text-sm text-blue-800">
           Most KYC providers don't have the logging infrastructure needed for AI Act compliance. They log basic events 
-          but lack the structured, Annex IV-ready audit trail that Orbit provides. Without Orbit, generating compliance 
+          but lack the structured, draft audit trail that Orbit provides. Without Orbit, generating compliance
           documentation requires manual work and may be incomplete.
         </div>
       </div>
@@ -3154,7 +3117,7 @@ function WhyKYCNeedsOrbitExplainer() {
           <div className="flex items-start gap-2 md:gap-3">
             <div className="w-5 h-5 md:w-6 md:h-6 rounded-full bg-green-600 flex items-center justify-center text-white font-bold text-xs md:text-sm flex-shrink-0 mt-0.5">✓</div>
             <div>
-              <div className="font-semibold text-sm md:text-base text-neutral-900">You become AI Act compliant without changing your ML stack.</div>
+              <div className="font-semibold text-sm md:text-base text-neutral-900">Review evidence gaps before making any compliance claim.</div>
               <div className="text-xs md:text-sm text-neutral-700 mt-1">
                 Orbit integrates with your existing infrastructure. Add Orbit logging to your models without modifying 
                 your ML pipeline or retraining models.
@@ -3166,7 +3129,7 @@ function WhyKYCNeedsOrbitExplainer() {
             <div>
               <div className="font-semibold text-sm md:text-base text-neutral-900">You gain a competitive edge in enterprise RFPs today — long before enforcement hits.</div>
               <div className="text-xs md:text-sm text-neutral-700 mt-1">
-                Stand out in enterprise sales cycles by offering regulator-ready compliance documentation. Win deals 
+                Stand out in enterprise sales cycles by offering draft documentation. Win deals
                 by demonstrating AI Act readiness while competitors are still scrambling.
               </div>
             </div>
@@ -3190,74 +3153,74 @@ function AnnexIVRequirementsMapping() {
 
   const annexIVRequirements = [
     {
-      annexRef: 'Annex IV.1',
+      annexRef: 'Topic 1',
       requirement: '1. General description of the AI system',
       orbitLogs: ['ModelCard.json', 'SystemArchitecture.md'],
       description: 'Model card and system architecture documentation generated from Orbit logs',
       example: 'orbit.log_model_card() generates complete system description'
     },
     {
-      annexRef: 'Annex IV.2',
+      annexRef: 'Topic 2',
       requirement: '2. Detailed description of the elements of the AI system',
       orbitLogs: ['ModelExecutionTrace.md', 'InputFeatures.json', 'OutputDecisions.json'],
       description: 'Complete trace of model execution with inputs, outputs, and intermediate steps',
       example: 'orbit.log_inference() captures all required elements'
     },
     {
-      annexRef: 'Annex IV.3',
+      annexRef: 'Topic 3',
       requirement: '3. Description of the data used for training',
       orbitLogs: ['TrainingDataSummary.pdf', 'DataLineage.json'],
       description: 'Training data summary including size, period, sources, and preprocessing',
       example: 'orbit.log_training() documents training data requirements'
     },
     {
-      annexRef: 'Annex IV.4',
+      annexRef: 'Topic 4',
       requirement: '4. Description of the data used for validation and testing',
       orbitLogs: ['ValidationDataSummary.pdf', 'TestResults.json'],
       description: 'Validation and testing data documentation with performance metrics',
       example: 'orbit.log_validation() captures validation dataset details'
     },
     {
-      annexRef: 'Annex IV.5',
+      annexRef: 'Topic 5',
       requirement: '5. Description of the AI system architecture',
       orbitLogs: ['ModelArchitecture.md', 'ModelVersion.json'],
       description: 'Model architecture and version information from deployment logs',
       example: 'orbit.log_deployment() records architecture and version details'
     },
     {
-      annexRef: 'Annex IV.6',
+      annexRef: 'Topic 6',
       requirement: '6. Description of the development process',
       orbitLogs: ['DevelopmentLogs.json', 'VersionHistory.json'],
       description: 'Complete development history including model iterations and changes',
       example: 'orbit.log_version_change() tracks development process'
     },
     {
-      annexRef: 'Annex IV.7',
+      annexRef: 'Topic 7',
       requirement: '7. Description of the validation and testing procedures',
       orbitLogs: ['TestPlan.pdf', 'ValidationResults.json', 'PerformanceMetrics.json'],
       description: 'Testing procedures and results documented in Orbit logs',
       example: 'orbit.log_test() records validation procedures'
     },
     {
-      annexRef: 'Annex IV.8',
+      annexRef: 'Topic 8',
       requirement: '8. Description of the human oversight measures',
       orbitLogs: ['HumanOversightEvents.json', 'ReviewActions.json', 'EscalationLogs.json'],
       description: 'All human oversight events including reviews, escalations, and interventions',
       example: 'orbit.log_oversight() captures human oversight chain'
     },
     {
-      annexRef: 'Annex IV.9',
+      annexRef: 'Topic 9',
       requirement: '9. Description of the risk management measures',
       orbitLogs: ['RiskAssessments.json', 'MitigationActions.json', 'ErrorLogs.json'],
       description: 'Risk management measures and mitigation actions from Orbit logs',
       example: 'orbit.log_risk() documents risk management'
     },
     {
-      annexRef: 'Annex IV.10',
+      annexRef: 'Topic 10',
       requirement: '10. Description of the monitoring and post-market surveillance',
       orbitLogs: ['PostMarketMonitoring.json', 'DriftDetection.json', 'PerformanceMonitoring.json'],
       description: 'Post-market monitoring and surveillance data from continuous logging',
-      example: 'orbit.log_monitoring() enables Annex VIII compliance'
+      example: 'Review sample monitoring records against the monitoring plan'
     }
   ];
 
@@ -3265,8 +3228,7 @@ function AnnexIVRequirementsMapping() {
     <div className="bg-white rounded-2xl border border-neutral-200 p-4 md:p-6">
       <h2 className="text-xl md:text-2xl font-bold text-neutral-900 mb-3 md:mb-4">Annex IV Requirements Mapped to Orbit Logs</h2>
       <p className="text-xs md:text-sm text-neutral-600 mb-4 md:mb-6">
-        Every Annex IV requirement is automatically satisfied by Orbit's structured logging. Below is the complete mapping 
-        of Annex IV requirements to actual Orbit log types and generated documentation.
+        These examples illustrate documentation topics for review. The references below are internal examples.
       </p>
       <div className="space-y-3">
         {annexIVRequirements.map((req, idx) => {
@@ -3310,11 +3272,9 @@ function AnnexIVRequirementsMapping() {
         })}
       </div>
       <div className="mt-4 md:mt-6 bg-green-50 border border-green-200 rounded-lg p-3 md:p-4">
-        <div className="font-semibold text-sm md:text-base text-green-900 mb-1 md:mb-2">Complete Coverage</div>
+        <div className="font-semibold text-sm md:text-base text-green-900 mb-1 md:mb-2">Review coverage</div>
         <div className="text-xs md:text-sm text-green-800">
-          Orbit's logging schema covers all 10 Annex IV requirements. When you generate a documentation bundle, 
-          Orbit automatically assembles all required documentation from your ingested logs, ensuring complete compliance 
-          without manual documentation work.
+          Compare each example with actual records. Record any missing evidence before relying on a draft.
         </div>
       </div>
     </div>

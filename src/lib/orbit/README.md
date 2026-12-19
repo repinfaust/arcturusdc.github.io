@@ -1,6 +1,8 @@
 # Orbit POC Implementation
 
-This is the Proof of Concept implementation of Orbit - a signed audit-log-as-a-service.
+The public Orbit page and the workspace PoC open on the same fictional case, CF-017.
+See [the demo guide](../../../planning/ORBIT_CREDIT_DEMO.md) for the walkthrough,
+limitations and safe handling of the separate shared sandbox.
 
 ## Architecture
 
@@ -21,7 +23,7 @@ This is the Proof of Concept implementation of Orbit - a signed audit-log-as-a-s
    - CRUD operations for orgs, snapshots, events, consent state, alerts
 
 4. **Policy Engine** (`policyEngine.js`)
-   - Undeclared-event detection
+   - Checks on declared events only
    - Consent violation checking
    - Hash integrity verification
    - Volume anomaly detection
@@ -51,8 +53,8 @@ This is the Proof of Concept implementation of Orbit - a signed audit-log-as-a-s
 
 ### 1. Seed Demo Data
 
-Visit the POC dashboard and click "Seed Demo Data" to create:
-- 3 demo organisations (experian, challenger_bank, broker_app)
+Choose Open shared sandbox in the signed-in PoC and click "Seed Demo Data" to create:
+- 4 demo organisations (experian, challenger_bank, broker_app, healthcare_provider)
 - Demo user: `user_12345`
 
 ### 2. Simulate Events
@@ -71,7 +73,7 @@ Use the "Org Sandbox" tab to:
 
 ## Firestore Collections
 
-- `orbit_orgs` - Organisation metadata, API keys, scope configs
+- `orbit_orgs` - Organisation metadata, API key hashes, server-only signing credentials, scope configs
 - `orbit_snapshots` - Off-ledger user profile snapshots
 - `orbit_ledger_events` - Event log (not append-only: the owner reset deletes from it)
 - `orbit_consent_state` - Derived consent state per user/org/scope
@@ -80,7 +82,7 @@ Use the "Org Sandbox" tab to:
 
 ## Authentication
 
-Organisations authenticate using headers:
+Writes require an existing verified STEa session and Orbit workspace access. The three organisation write routes also require these headers. API keys expire after 90 days.
 - `X-Orbit-Org-Id`: Organisation ID
 - `X-Orbit-Api-Key`: API key (generated on org creation)
 

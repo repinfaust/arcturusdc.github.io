@@ -1,3 +1,4 @@
+import { reconstructLineageFromLogs } from '@/lib/orbit/lineage';
 import { NextResponse } from 'next/server';
 import { verifySession } from '@/lib/orbit/auth';
 import { signEvent, hashEvent } from '@/lib/orbit/signatures';
@@ -65,8 +66,8 @@ function checkPolicyDeviations(lineage, logs) {
   );
   if (!hasConsentBasis) {
     deviations.push({
-      type: 'Missing Consent Basis',
-      description: 'No consent basis found in logs. AI Act requires documented consent for data processing.',
+      type: 'Review processing basis',
+      description: 'Processing basis absent from these records. Ask the reviewer which basis applies.',
       severity: 'high',
     });
   }
@@ -107,31 +108,32 @@ function checkPolicyDeviations(lineage, logs) {
 
 export async function POST(request) {
   try {
-    const session = await verifySession(request);
+    const session = await verifySession(request, 'ai-act');
     if (!session.authenticated) {
       return NextResponse.json(
         { error: session.error || 'Authentication required' },
-        { status: 401 }
+        { status: session?.status || 401 }
       );
     }
 
-    const body = await request.json();
-    const { lineage } = body;
-
-    if (!lineage) {
-      return NextResponse.json(
-        { error: 'Lineage data is required' },
-        { status: 400 }
-      );
+    const signingSecret = process.env.ORBIT_SYSTEM_SECRET;
+    if (!signingSecret || signingSecret.trim().length < 32) {
+      return NextResponse.json({ error: 'AI demo signing is not configured' }, { status: 503 });
     }
 
+    // Derive the draft from this session's stored records, never from a browser-supplied graph.
     // Get logs for context
     const { db } = getFirebaseAdmin();
     const logsRef = db.collection('orbit_ai_act_logs');
     const logsSnapshot = await logsRef
       .where('uploadedBy', '==', session.user.uid)
       .get();
-    const logs = logsSnapshot.docs.map(doc => sanitizeFirestoreData(doc.data()));
+    const logs = logsSnapshot.docs.map(doc => ({ id: doc.id, ...sanitizeFirestoreData(doc.data()) }))
+      .sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt));
+    if (!logs.some(log => log.entries?.length)) {
+      return NextResponse.json({ error: 'No evidence available. Upload synthetic logs first.' }, { status: 422 });
+    }
+    const lineage = reconstructLineageFromLogs(logs);
 
     // Calculate completeness score
     const completenessScore = calculateCompletenessScore(lineage, logs);
@@ -159,7 +161,7 @@ export async function POST(request) {
 
     // Extract model version
     const modelNode = lineage.nodes?.find(n => n.type === 'model');
-    const modelVersion = modelNode?.version || 'unknown';
+    const modelVersion = modelNode?.version || null;
 
     // Extract consent basis from logs
     const consentBasis = (() => {
@@ -170,13 +172,11 @@ export async function POST(request) {
           if (entry.consentGranted) return 'User granted consent';
         }
       }
-      return 'Not specified in logs';
+      return null;
     })();
 
     // Build oversight chain
-    const oversightChain = lineage.edges?.map(edge => 
-      `${edge.from} → ${edge.to} (${edge.type})`
-    ) || [];
+    const oversightChain = []; // Inferred edges cannot establish human oversight.
 
     // Generate attestations
     const attestations = [
@@ -202,7 +202,8 @@ export async function POST(request) {
       metadata: {
         generatedAt: new Date().toISOString(),
         version: '1.0',
-        purpose: 'AI Act Technical Documentation',
+        purpose: 'Synthetic draft for review',
+        limitations: lineage.note,
         generatedBy: session.user.uid,
         regulatoryVersions: {
           regulationVersion: 'EU AI Act 2024/1689',
@@ -244,10 +245,10 @@ export async function POST(request) {
       .digest('hex');
 
     sealEvent.bundleHash = bundleHash;
-    sealEvent.signature = signEvent(sealEvent, process.env.ORBIT_SYSTEM_SECRET || 'demo_system_secret_' + 'x'.repeat(32));
+    sealEvent.signature = signEvent(sealEvent, signingSecret);
 
     // Get previous event for hash chain
-    try {
+    {
       const { getLatestEvent } = await import('@/lib/orbit/db-admin');
       const previousEvent = await getLatestEvent(session.user.uid, 'system');
       if (previousEvent && previousEvent.eventHash) {
@@ -260,9 +261,6 @@ export async function POST(request) {
       if (computedHash) {
         sealEvent.eventHash = computedHash;
       }
-    } catch (error) {
-      console.error('Error setting up hash chain:', error);
-      sealEvent.blockIndex = 1;
     }
 
     // Add cryptographic seal to bundle
@@ -291,7 +289,7 @@ export async function POST(request) {
   } catch (error) {
     console.error('Error generating bundle:', error);
     return NextResponse.json(
-      { error: 'Failed to generate bundle', details: error.message },
+      { error: 'Failed to generate bundle' },
       { status: 500 }
     );
   }

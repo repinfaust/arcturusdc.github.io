@@ -4,6 +4,7 @@
  * Demonstrates request-response proof loops
  */
 
+import { eventSecret } from '@/lib/orbit/orgKeys';
 import { NextResponse } from 'next/server';
 import { getOrg } from '@/lib/orbit/db-admin';
 import { verifyEventSignature, hashEvent } from '@/lib/orbit/signatures';
@@ -49,28 +50,28 @@ export async function POST(request) {
 
     // Simulate external verifier processing
     // In production, this would be a separate service/API
-    const verifierName = 'Orbit External Verifier Service v1.0';
+    const verifierName = 'Simulated verifier · Orbit v1';
     const verifiedAt = new Date().toISOString();
 
     // Verify event signature
-    const signatureValid = verifyEventSignature(event, org.signingSecret);
+    const signatureValid = verifyEventSignature(event, eventSecret(org, event));
 
     // Verify hash chain (if applicable)
-    let hashChainValid = true;
+    let eventHashValid = null;
     if (event.previousEventHash && event.eventHash) {
       const computedHash = hashEvent(event);
-      hashChainValid = computedHash === event.eventHash;
+      eventHashValid = computedHash === event.eventHash;
     }
 
     // Overall verification result
-    const verified = signatureValid && hashChainValid;
+    const verified = signatureValid && eventHashValid !== false;
 
     // Generate proof token (simulated)
     const proofData = {
       eventId: event.eventId,
       verifiedAt,
       signatureValid,
-      hashChainValid,
+      eventHashValid,
       verifierName,
     };
     const proof = crypto.createHash('sha256')
@@ -80,10 +81,11 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       verified,
+      linksChecked: false,
       verifierName,
       verifiedAt,
       signatureValid,
-      hashChainValid,
+      eventHashValid,
       proof: `proof:${proof}`,
       metadata: {
         eventId: event.eventId,
@@ -94,7 +96,7 @@ export async function POST(request) {
   } catch (error) {
     console.error('Error in external verification:', error);
     return NextResponse.json(
-      { error: 'Failed to verify externally', details: error.message },
+      { error: 'Failed to verify externally' },
       { status: 500 }
     );
   }

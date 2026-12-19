@@ -19,6 +19,7 @@
 import { verifyEventSignature, verifySnapshotHash, hashEvent, hashSnapshot } from '../signatures.js';
 import { verifyChainV2 } from '../chainV2.js';
 import { checkAnchors } from '../anchors.js';
+import { eventSecret } from '../orgKeys.js';
 import { isOrbitOwner, canReadUserRecords } from '../owner.js';
 
 export const CHAIN_SCOPE = 'Chain v2, as stored, verified by Orbit, not independently. Orbit holds the signing secret.';
@@ -81,7 +82,7 @@ export function makeVerifyHandler({ verifySession, getOrg, getSnapshot, readChai
       }
       results.eventSignature = {
         signature: eventToVerify.signature,
-        verified: quietly(() => verifyEventSignature(eventForVerification, org.signingSecret)),
+        verified: quietly(() => verifyEventSignature(eventForVerification, eventSecret(org, eventForVerification))),
         method: 'HMAC-SHA256',
       };
     }
@@ -89,15 +90,17 @@ export function makeVerifyHandler({ verifySession, getOrg, getSnapshot, readChai
     // 2. Snapshot hash, for a user the caller may read
     if (snapshotPointer) {
       const snapshot = await getSnapshot(snapshotPointer);
-      if (snapshot && canReadUserRecords(session, snapshot.userId)) {
+      if (snapshot && canReadUserRecords(session, snapshot.userId) &&
+          snapshot.userId === eventToVerify.userId && snapshot.orgId === org.orgId &&
+          snapshotPointer === eventToVerify.snapshotPointer) {
         let snapshotData = snapshot.data;
         if (simulateTampering) {
           snapshotData = { ...snapshotData, tampered: true };
         }
         results.snapshotHash = {
-          snapshotHash: snapshot.snapshotHash,
+          snapshotHash: eventToVerify.snapshotHash,
           recomputedHash: hashSnapshot(snapshotData),
-          verified: quietly(() => verifySnapshotHash(snapshotData, snapshot.snapshotHash)),
+          verified: quietly(() => verifySnapshotHash(snapshotData, eventToVerify.snapshotHash)),
         };
       }
     }
@@ -130,12 +133,12 @@ export function makeVerifyHandler({ verifySession, getOrg, getSnapshot, readChai
         if (typeof body.orgId !== 'string' || !body.orgId) {
           return json({ error: 'orgId is required for chain verification' }, { status: 400 });
         }
-        return verifyChain(session, body.orgId);
+        return await verifyChain(session, body.orgId);
       }
       if (!body.event && !body.eventId) {
         return json({ error: 'event or eventId is required' }, { status: 400 });
       }
-      return verifyEvent(session, body);
+      return await verifyEvent(session, body);
     } catch (error) {
       console.error('Error verifying:', error?.code || error?.name || 'error');
       return json({ error: 'Failed to verify' }, { status: 500 });

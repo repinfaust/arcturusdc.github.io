@@ -8,27 +8,30 @@ import { auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useTenant } from '@/contexts/TenantContext';
 
+import CreditCase from '../CreditCase';
+
 const DEMO_USER_ID = 'user_12345';
-// The sandbox's demo org keys (src/lib/orbit/handlers/orgs.js). GET /api/orbit/orgs no longer
-// returns keys (D-SITE-047, K3), so the POC sends these known demo keys itself.
-const DEMO_API_KEYS = {
-  experian: 'org_demo_experian_12345',
-  challenger_bank: 'org_demo_challenger_12345',
-  broker_app: 'org_demo_broker_12345',
-  healthcare_provider: 'org_demo_healthcare_12345',
-};
+
+function isoTime(value) {
+  if (!value) return null;
+  const date = value._seconds != null ? new Date(value._seconds * 1000) : new Date(value.toDate?.() ?? value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
 
 export default function OrbitPocPage() {
   const router = useRouter();
   const { availableTenants, loading: tenantLoading } = useTenant();
   const [authLoading, setAuthLoading] = useState(true);
+  const [sandbox, setSandbox] = useState(false);
+  const keys = useRef(new Map());
   const [activeTab, setActiveTab] = useState('overview');
   const [orgs, setOrgs] = useState([]);
   const [events, setEvents] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [consentState, setConsentState] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [consoleVisible, setConsoleVisible] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [consoleVisible, setConsoleVisible] = useState(false);
   const [consoleLogs, setConsoleLogs] = useState([]);
   const consoleEndRef = useRef(null);
   const [notifications, setNotifications] = useState([]);
@@ -56,7 +59,8 @@ export default function OrbitPocPage() {
   // Auth check
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setAuthLoading(false);
+      if (!firebaseUser) keys.current.clear();
+      setAuthLoading(!firebaseUser);
       if (!firebaseUser) {
         router.replace('/apps/stea?next=/apps/stea/orbit/poc');
       }
@@ -79,7 +83,8 @@ export default function OrbitPocPage() {
   // Auto-scroll console to bottom
   useEffect(() => {
     if (consoleEndRef.current) {
-      consoleEndRef.current.scrollIntoView({ behavior: 'smooth' });
+      const panel = consoleEndRef.current.parentElement;
+      panel.scrollTop = panel.scrollHeight;
     }
   }, [consoleLogs]);
 
@@ -89,72 +94,38 @@ export default function OrbitPocPage() {
     setConsoleLogs(prev => [...prev, { type, message, data, timestamp }]);
   };
 
-  // Load data
+  const hasAccess = !tenantLoading && !authLoading &&
+    availableTenants.some(tenant => tenant.id === ORBIT_POC_TENANT_ID);
   useEffect(() => {
-    loadData();
-  }, []);
+    if (sandbox && hasAccess) loadData();
+  }, [sandbox, hasAccess]);
 
   async function loadData() {
     setLoading(true);
-    addLog('info', 'Loading dashboard data...');
+    setLoadError(null);
     try {
-      // Load orgs
-      addLog('request', 'GET /api/orbit/orgs');
-      const orgsRes = await fetch('/api/orbit/orgs', {
-        credentials: 'include',
-      });
-      const orgsData = await orgsRes.json();
-      if (orgsRes.ok) {
-        addLog('success', `Loaded ${orgsData.orgs?.length || 0} organisations`, orgsData);
-        setOrgs(orgsData.orgs || []);
-      } else {
-        addLog('error', `Failed to load orgs: ${orgsData.error}`, orgsData);
-      }
-
-      // Load events
-      addLog('request', `GET /api/orbit/events?userId=${DEMO_USER_ID}`);
-      const eventsRes = await fetch(`/api/orbit/events?userId=${DEMO_USER_ID}`, {
-        credentials: 'include',
-      });
-      const eventsData = await eventsRes.json();
-      if (eventsRes.ok) {
-        addLog('success', `Loaded ${eventsData.events?.length || 0} events`, eventsData);
-        setEvents(eventsData.events || []);
-      } else {
-        addLog('error', `Failed to load events: ${eventsData.error}`, eventsData);
-      }
-
-      // Load alerts
-      addLog('request', `GET /api/orbit/alerts?userId=${DEMO_USER_ID}`);
-      const alertsRes = await fetch(`/api/orbit/alerts?userId=${DEMO_USER_ID}`, {
-        credentials: 'include',
-      });
-      if (alertsRes.ok) {
-        const alertsData = await alertsRes.json();
-        addLog('success', `Loaded ${alertsData.alerts?.length || 0} alerts`, alertsData);
-        setAlerts(alertsData.alerts || []);
-      } else {
-        addLog('error', 'Failed to load alerts', await alertsRes.json());
-      }
-
-      // Load consent state
-      addLog('request', `GET /api/orbit/consent?userId=${DEMO_USER_ID}`);
-      const consentRes = await fetch(`/api/orbit/consent?userId=${DEMO_USER_ID}`, {
-        credentials: 'include',
-      });
-      if (consentRes.ok) {
-        const consentData = await consentRes.json();
-        addLog('success', `Loaded ${consentData.consent?.length || 0} consent records`, consentData);
-        setConsentState(consentData.consent || []);
-      } else {
-        addLog('error', 'Failed to load consent state', await consentRes.json());
-      }
+      const get = async path => {
+        const response = await fetch('/api/orbit/' + path, { credentials: 'include', cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not load ' + path);
+        addLog('success', 'GET ' + path);
+        return result;
+      };
+      const query = '?userId=' + DEMO_USER_ID;
+      const [directory, history, warnings, consent] = await Promise.all([
+        get('orgs'), get('events' + query), get('alerts' + query), get('consent' + query),
+      ]);
+      setOrgs(directory.orgs);
+      setEvents(history.events);
+      setAlerts(warnings.alerts);
+      setConsentState(consent.consent);
+      return true;
     } catch (error) {
-      addLog('error', `Error loading data: ${error.message}`, error);
-      console.error('Error loading data:', error);
+      setLoadError(error.message);
+      addLog('error', error.message);
+      return false;
     } finally {
       setLoading(false);
-      addLog('info', 'Dashboard data loading complete');
     }
   }
 
@@ -180,14 +151,15 @@ export default function OrbitPocPage() {
         });
         const data = await res.json();
         if (res.ok) {
-          addLog('success', `Created organisation: ${org.orgId}`, data);
+          if (data.org.apiKey) keys.current.set(org.orgId, data.org.apiKey);
+          addLog('success', `Ready: ${org.orgId}`);
         } else {
-          addLog('error', `Failed to create ${org.orgId}: ${data.error}`, data);
+          throw new Error(`Failed to seed ${org.orgId}: ${data.error}`);
         }
       }
 
       addLog('info', 'Reloading dashboard data...');
-      await loadData();
+      if (!await loadData()) return;
       addLog('success', 'Demo data seeded successfully!');
       addNotification('Demo data seeded! Check the Overview tab.', 'success');
     } catch (error) {
@@ -197,46 +169,45 @@ export default function OrbitPocPage() {
     }
   }
 
-  // Helper function to truncate signatures/hashes (first 6 + last 6 chars)
-  function truncateHash(hash) {
-    if (!hash || typeof hash !== 'string') return hash;
-    if (hash.length <= 12) return hash; // If already short, return as-is
-    return `${hash.substring(0, 6)}...${hash.substring(hash.length - 6)}`;
-  }
-
-  // Download audit proof bundle
-  function downloadAuditProof() {
-    const auditProof = {
+  function downloadSummary() {
+    const summaryFile = {
       metadata: {
         userId: DEMO_USER_ID,
         generatedAt: new Date().toISOString(),
         version: '1.0',
-        purpose: 'AI Act Compliance - Audit Trail Export',
-        note: 'Signatures and hashes are truncated (first 6 + last 6 characters) for readability',
+        purpose: 'Shared sandbox · v1 demo',
+        note: 'Unverified display summary. Links and nested fields are outside the v1 signature.',
       },
       summary: {
         totalEvents: events.length,
         totalAlerts: alerts.length,
         totalOrganizations: orgs.length,
         activeConsents: consentState.filter(c => c.status === 'GRANTED').length,
-        hashChainLength: events.filter(e => e.previousEventHash).length,
+        eventsWithLink: events.filter(e => e.previousEventHash).length,
       },
       organizations: orgs.map(org => ({
         orgId: org.orgId,
-        name: org.name,
-        registeredAt: org.createdAt?.toDate?.()?.toISOString() || null,
+        name: org.displayName,
+        registeredAt: isoTime(org.createdAt),
         signingKeyId: org.signingKeyId || null,
-        keyExpiresAt: org.keyExpiresAt?.toDate?.()?.toISOString() || null, // Signature expiration
+        keyExpiresAt: isoTime(org.keyExpiresAt),
       })),
       events: events.map(event => ({
         eventId: event.eventId,
         eventType: event.eventType,
         orgId: event.orgId,
-        timestamp: event.timestamp?.toDate?.()?.toISOString() || null,
-        signature: truncateHash(event.signature),
+        consentStatus: event.consentStatus,
+        consentScope: event.consentScope,
+        recipientOrgId: event.recipientOrgId,
+        snapshotPointer: event.snapshotPointer,
+        snapshotHash: event.snapshotHash,
+        verificationClaim: event.verificationClaim,
+        verificationResult: event.verificationResult,
+        timestamp: isoTime(event.timestamp),
+        signature: event.signature,
         signingKeyId: event.signingKeyId,
-        previousEventHash: truncateHash(event.previousEventHash),
-        eventHash: truncateHash(event.eventHash),
+        previousEventHash: event.previousEventHash,
+        eventHash: event.eventHash,
         blockIndex: event.blockIndex,
         scopes: event.scopes,
         purpose: event.purpose,
@@ -245,43 +216,30 @@ export default function OrbitPocPage() {
         orgId: consent.orgId,
         scope: consent.scope,
         status: consent.status,
-        updatedAt: consent.updatedAt?.toDate?.()?.toISOString() || null,
+        updatedAt: isoTime(consent.updatedAt),
       })),
       alerts: alerts.map(alert => ({
         alertType: alert.alertType,
         orgId: alert.orgId,
         message: alert.message,
         eventId: alert.eventId,
-        createdAt: alert.createdAt?.toDate?.()?.toISOString() || null,
+        createdAt: isoTime(alert.createdAt),
       })),
-      integrity: {
-        allEventsSigned: events.every(e => e.signature),
-        hashChainIntact: events.every((e, idx) => {
-          if (idx === 0) return true;
-          const prevEvent = events[idx - 1];
-          return e.previousEventHash === prevEvent.eventHash;
-        }),
-        signatureExpirationWarning: orgs.some(org => {
-          if (!org.keyExpiresAt) return false;
-          const expiresAt = org.keyExpiresAt.toDate ? org.keyExpiresAt.toDate() : new Date(org.keyExpiresAt);
-          const daysUntilExpiry = (expiresAt - new Date()) / (1000 * 60 * 60 * 24);
-          return daysUntilExpiry < 30;
-        }),
-      },
+      integrity: { verified: null, linksChecked: false },
     };
 
-    const blob = new Blob([JSON.stringify(auditProof, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(summaryFile, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `orbit-audit-proof-${DEMO_USER_ID}-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `orbit-demo-summary-${DEMO_USER_ID}-${new Date().toISOString().split('T')[0]}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     
-    addNotification('Audit proof bundle downloaded', 'success');
-    addLog('info', 'Downloaded audit proof bundle', auditProof);
+    addNotification('Demo summary downloaded', 'success');
+    addLog('info', 'Downloaded demo summary', summaryFile);
   }
 
   // Reset sandbox (clear all demo data)
@@ -311,6 +269,7 @@ export default function OrbitPocPage() {
       addLog('success', `Sandbox reset complete. Deleted ${data.deleted} documents.`, data);
       
       // Clear local state
+      keys.current.clear();
       setOrgs([]);
       setEvents([]);
       setAlerts([]);
@@ -326,6 +285,9 @@ export default function OrbitPocPage() {
       addNotification('Error resetting sandbox. Check console.', 'error');
     }
   }
+
+  if (!hasAccess) return <p role="status">Checking Orbit workspace access…</p>;
+  if (!sandbox) return <CreditCase onSandbox={() => setSandbox(true)} />;
 
   const eventTypeColors = {
     PROFILE_REGISTERED: 'bg-blue-100 text-blue-800',
@@ -346,9 +308,9 @@ export default function OrbitPocPage() {
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <Link href="/apps/stea/orbit" className="text-sm text-neutral-600 hover:text-neutral-900">
-                ← Back to Orbit Overview
-              </Link>
+              <button onClick={() => setSandbox(false)} className="text-sm text-neutral-600 hover:text-neutral-900">
+                ← Credit file case
+              </button>
               <div className="h-6 w-px bg-neutral-300" />
               <h1 className="text-2xl font-bold text-neutral-900 flex items-center gap-3">
                 <span className="text-3xl">🌐</span>
@@ -376,6 +338,8 @@ export default function OrbitPocPage() {
         </div>
       </div>
 
+      <p className="bg-amber-50 text-amber-950 text-center p-3 text-sm">Shared v1 sandbox · Use fictional data only. Records persist in Firestore. Checks cover selected fields of supplied events. Links and nested fields are excluded.</p>
+      {loadError && <p role="alert" className="bg-red-100 p-4">Sandbox refresh failed. Data may be stale. {loadError} <button onClick={loadData} className="underline">Retry</button></p>}
       {/* Tabs */}
       <div className="border-b border-neutral-200 bg-white/50">
         <div className="max-w-7xl mx-auto px-6">
@@ -557,7 +521,7 @@ export default function OrbitPocPage() {
                               <span className="ml-3 text-sm text-neutral-600">Org: {alert.orgId}</span>
                             </div>
                             <div className="text-xs text-neutral-500">
-                              {alert.createdAt?.toDate?.()?.toLocaleString() || 'Recently'}
+                              {isoTime(alert.createdAt) || 'Time unavailable'}
                             </div>
                           </div>
                           <div className="text-sm text-neutral-700">{alert.message}</div>
@@ -573,7 +537,7 @@ export default function OrbitPocPage() {
             {/* Sandbox Tab */}
             {activeTab === 'sandbox' && (
               <div className="space-y-6">
-                <OrgSandbox orgs={orgs} onEventCreated={loadData} onLog={addLog} onNotification={addNotification} />
+                <OrgSandbox keysByOrg={keys.current} orgs={orgs} onEventCreated={loadData} onLog={addLog} onNotification={addNotification} />
                 <HowOrbitWorks />
               </div>
             )}
@@ -588,10 +552,10 @@ export default function OrbitPocPage() {
                       <p className="text-sm text-neutral-600 mt-1">Aggregate compliance and integrity overview</p>
                     </div>
                     <button
-                      onClick={downloadAuditProof}
+                      disabled={loading || !!loadError} onClick={downloadSummary}
                       className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
                     >
-                      📥 Download Audit Proof Bundle
+                      📥 Download Demo Summary
                     </button>
                   </div>
 
@@ -692,7 +656,7 @@ export default function OrbitPocPage() {
                                 <td className="p-3 text-neutral-700">{eventType}</td>
                                 <td className="p-3 text-neutral-700">{count}</td>
                                 <td className="p-3 text-neutral-500 text-xs">
-                                  {orgEvents.find(e => e.eventType === eventType)?.timestamp?.toDate?.()?.toLocaleDateString() || 'N/A'}
+                                  {isoTime(orgEvents.find(e => e.eventType === eventType)?.timestamp)?.slice(0, 10) || 'N/A'}
                                 </td>
                               </tr>
                             ));
@@ -911,9 +875,9 @@ function EventVerificationCard({ event, orgs, onLog, eventTypeColors = {} }) {
       const data = await res.json();
       if (res.ok) {
         // Check actual verification results
-        const allVerified = data.results?.eventSignature?.verified !== false && 
+        const allVerified = data.results?.eventSignature?.verified === true &&
                            data.results?.hashChain?.verified !== false && 
-                           data.results?.snapshotHash?.verified !== false;
+                           (!event.snapshotPointer || data.results?.snapshotHash?.verified === true);
         
         if (allVerified) {
           onLog('success', `Verification complete for event ${event.eventId} - All checks passed ✓`, data);
@@ -996,7 +960,7 @@ function EventVerificationCard({ event, orgs, onLog, eventTypeColors = {} }) {
           )}
         </div>
         <div className="text-xs text-neutral-500">
-          {event.timestamp?.toDate?.()?.toLocaleString() || 'Recently'}
+          {isoTime(event.timestamp) || 'Time unavailable'}
         </div>
       </div>
       <div className="text-sm text-neutral-700 space-y-1 mb-3">
@@ -1035,18 +999,18 @@ function EventVerificationCard({ event, orgs, onLog, eventTypeColors = {} }) {
             {/* Overall Verification Status */}
             {verificationResults && (
               <div className={`rounded-lg p-3 mb-4 border-2 ${
-                verificationResults.eventSignature?.verified !== false && 
+                verificationResults.eventSignature?.verified === true &&
                 verificationResults.hashChain?.verified !== false && 
-                verificationResults.snapshotHash?.verified !== false
+                (!event.snapshotPointer || verificationResults.snapshotHash?.verified === true)
                   ? 'bg-green-50 border-green-200' 
                   : 'bg-red-50 border-red-200'
               }`}>
                 <div className="flex items-center justify-between">
                   <div className="font-semibold text-sm">
-                    {verificationResults.eventSignature?.verified !== false && 
+                    {verificationResults.eventSignature?.verified === true &&
                      verificationResults.hashChain?.verified !== false && 
-                     verificationResults.snapshotHash?.verified !== false
-                      ? '✓ All Verifications Passed'
+                     (!event.snapshotPointer || verificationResults.snapshotHash?.verified === true)
+                      ? '✓ Selected v1 checks passed'
                       : '✗ Verification Failed'}
                   </div>
                   <div className="text-xs space-y-1">
@@ -1158,12 +1122,12 @@ function EventVerificationCard({ event, orgs, onLog, eventTypeColors = {} }) {
             {(() => {
               const org = orgs.find(o => o.orgId === event.orgId);
               if (org && org.keyExpiresAt) {
-                const expiresAt = org.keyExpiresAt.toDate ? org.keyExpiresAt.toDate() : new Date(org.keyExpiresAt);
+                const expiresAt = new Date(isoTime(org.keyExpiresAt));
                 const daysUntilExpiry = (expiresAt - new Date()) / (1000 * 60 * 60 * 24);
                 if (daysUntilExpiry < 90) {
                   return (
                     <div className={`text-xs rounded p-2 ${daysUntilExpiry < 30 ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-600'}`}>
-                      ⚠️ Signature key expires in {Math.ceil(daysUntilExpiry)} days. Organization must re-key to maintain validity.
+                      ⚠️ API key expires in {Math.ceil(daysUntilExpiry)} days. Organization must re-key to maintain validity.
                     </div>
                   );
                 }
@@ -1186,13 +1150,13 @@ function EventVerificationCard({ event, orgs, onLog, eventTypeColors = {} }) {
               disabled={verifying}
               className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium mt-2"
             >
-              🔍 Request External Verification
+              🔍 Simulate External Verification
             </button>
 
             {/* External Verifier Response */}
             {externalVerifierResponse && (
               <div className="mt-4 p-4 bg-purple-50 border border-purple-200 rounded-lg">
-                <div className="text-sm font-semibold text-purple-900 mb-2">External Verifier Response</div>
+                <div className="text-sm font-semibold text-purple-900 mb-2">Simulated response · links not checked</div>
                 <div className="text-xs space-y-1">
                   <div className="font-mono text-purple-800">
                     <div>Verifier: {externalVerifierResponse.verifierName}</div>
@@ -1243,7 +1207,7 @@ function HowOrbitWorks() {
               <p className="text-sm text-neutral-700 mb-3">
                 Organizations (like banks, credit agencies, apps) register with Orbit and declare 
                 what data scopes they need (e.g., "basic_identity", "credit_profile"). Each org 
-                gets an API key and signing secret.
+                gets an API key. Signing secrets stay on the server.
               </p>
               <div className="bg-neutral-50 rounded p-3 text-xs font-mono text-neutral-600">
                 <div className="font-semibold mb-1">API Call:</div>
@@ -1264,7 +1228,7 @@ function HowOrbitWorks() {
               <h3 className="font-bold text-neutral-900 mb-2">User Grants Consent</h3>
               <p className="text-sm text-neutral-700 mb-3">
                 When a user grants consent to an organization, Orbit records a <strong>CONSENT_GRANTED</strong> 
-                event in the ledger. This event is signed by Orbit, so a change by anyone without Orbit's signing secret is detectable.
+                event in the ledger. This event is signed by Orbit, covering the declared scope and status.
               </p>
               <div className="bg-neutral-50 rounded p-3 text-xs font-mono text-neutral-600">
                 <div className="font-semibold mb-1">API Call:</div>
@@ -1307,7 +1271,7 @@ function HowOrbitWorks() {
               <h3 className="font-bold text-neutral-900 mb-2">Snapshots & Verification</h3>
               <p className="text-sm text-neutral-700 mb-3">
                 Organizations can create <strong>snapshots</strong> (point-in-time views of user data) 
-                and request <strong>verifications</strong> (cryptographic proofs of claims). Each snapshot 
+                and request <strong>verifications</strong> (mock responses). Each snapshot
                 is hashed and linked to the ledger, creating a linked record.
               </p>
               <div className="bg-neutral-50 rounded p-3 text-xs font-mono text-neutral-600">
@@ -1350,7 +1314,7 @@ function HowOrbitWorks() {
             <div className="font-semibold text-neutral-900 mb-2">🔐 Cryptographic Signatures</div>
             <p className="text-xs text-neutral-700">
               Every event is signed with HMAC-SHA256, using a per-organisation secret held by Orbit. 
-              A change by anyone without Orbit's signing secret is detectable. <strong>Keys carry a 90-day expiry date</strong> (not yet enforced).
+              Orbit checks selected v1 fields. New API keys expire after 90 days. Expiry stops new writes.
             </p>
           </div>
           <div className="bg-white rounded-lg p-4 border border-blue-100">
@@ -1364,21 +1328,20 @@ function HowOrbitWorks() {
             <div className="font-semibold text-neutral-900 mb-2">👤 User-Centric</div>
             <p className="text-xs text-neutral-700">
               Users can view all events, consent states, and alerts for their data. 
-              No PII is stored—only hashes and event metadata.
+              The sandbox stores fictional profile data separately from event metadata.
             </p>
           </div>
           <div className="bg-white rounded-lg p-4 border border-blue-100">
             <div className="font-semibold text-neutral-900 mb-2">🔍 Verifiable</div>
             <p className="text-xs text-neutral-700">
               Events can be checked against their signatures and hashes through Orbit's verify route. 
-              <strong>Verifiers</strong> can check events through Orbit and return proof tokens.
+              <strong>Verifiers</strong> can check events through Orbit and return simulated responses.
             </p>
           </div>
           <div className="bg-white rounded-lg p-4 border border-blue-100">
-            <div className="font-semibold text-neutral-900 mb-2">📥 Audit Proof Bundle</div>
+            <div className="font-semibold text-neutral-900 mb-2">📥 Demo Summary</div>
             <p className="text-xs text-neutral-700">
-              Download a complete JSON audit proof bundle containing all events, signatures, hashes, 
-              and integrity checks. Perfect for <strong>AI Act compliance</strong> and regulatory reporting.
+              Download a JSON summary of the current view. It carries no assurance of completeness or compliance.
             </p>
           </div>
           <div className="bg-white rounded-lg p-4 border border-blue-100">
@@ -1404,9 +1367,9 @@ function HowOrbitWorks() {
             <li>Go to "Org Sandbox" to simulate actions (grant consent, use data, etc.)</li>
             <li>Check "Timeline" to see all events with <strong>hash chain visualization</strong> and verification</li>
             <li>Click "Verify Event Integrity" to see cryptographic verification (signature, hash chain, snapshot)</li>
-            <li>Try "Request External Verification" to see proof loops in action</li>
+            <li>Try "Simulate External Verification" to see proof loops in action</li>
             <li>View "Alerts" to see any policy violations detected</li>
-            <li>Explore "Regulator View" for aggregate compliance data and download <strong>audit proof bundles</strong></li>
+            <li>Explore "Regulator View" for aggregate compliance data and download <strong>demo summarys</strong></li>
             <li>Notice signature expiration warnings—keys must be rotated every 90 days</li>
           </ul>
         </div>
@@ -1416,7 +1379,8 @@ function HowOrbitWorks() {
 }
 
 // Org Sandbox Component
-function OrgSandbox({ orgs, onEventCreated, onLog, onNotification }) {
+function OrgSandbox({ keysByOrg, orgs, onEventCreated, onLog, onNotification }) {
+  const [enteredKey, setEnteredKey] = useState('');
   const [selectedOrg, setSelectedOrg] = useState(null);
   const [action, setAction] = useState('profile');
   const [formData, setFormData] = useState({});
@@ -1576,6 +1540,28 @@ function OrgSandbox({ orgs, onEventCreated, onLog, onNotification }) {
     }
   }, [selectedClaimId]);
 
+  async function renewKey() {
+    const org = orgs.find(o => o.orgId === selectedOrg);
+    if (!org || !window.confirm('Replace this demo organisation’s API and signing keys? Other open tabs will lose write access. Existing events will be retained.')) return;
+    setLoading(true);
+    try {
+      const response = await fetch('/api/orbit/orgs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orgId: org.orgId, displayName: org.displayName, renew: true }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.org?.apiKey) throw new Error(data.error || 'Key renewal failed');
+      keysByOrg.set(org.orgId, data.org.apiKey);
+      setEnteredKey('');
+      onNotification('New key ready in this tab.', 'success');
+      onEventCreated();
+    } catch (error) {
+      onNotification(error.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedOrg) {
@@ -1597,7 +1583,7 @@ function OrgSandbox({ orgs, onEventCreated, onLog, onNotification }) {
       const headers = {
         'Content-Type': 'application/json',
         'X-Orbit-Org-Id': org.orgId,
-        'X-Orbit-Api-Key': DEMO_API_KEYS[org.orgId] || '',
+        'X-Orbit-Api-Key': enteredKey || keysByOrg.get(org.orgId) || '',
       };
 
       if (action === 'profile') {
@@ -1610,7 +1596,6 @@ function OrgSandbox({ orgs, onEventCreated, onLog, onNotification }) {
         endpoint = 'POST /api/orbit/snapshots';
         requestBody = {
           userId: 'user_12345',
-          data: formData.data || { name: 'David', dob: '1983-05-01', creditScore: 712 },
           scopes: selectedScopes, // Use selected scopes
         };
         onLog('request', endpoint, { headers: { 'X-Orbit-Org-Id': org.orgId }, body: requestBody });
@@ -1628,7 +1613,7 @@ function OrgSandbox({ orgs, onEventCreated, onLog, onNotification }) {
           return;
         }
         
-        const eventType = formData.status === 'GRANTED' ? 'CONSENT_GRANTED' : 'CONSENT_REVOKED';
+        const eventType = formData.status === 'REVOKED' ? 'CONSENT_REVOKED' : 'CONSENT_GRANTED';
         endpoint = 'POST /api/orbit/events';
         
         // Create one event per selected scope
@@ -1767,7 +1752,7 @@ function OrgSandbox({ orgs, onEventCreated, onLog, onNotification }) {
           </label>
           <select
             value={selectedOrg || ''}
-            onChange={(e) => setSelectedOrg(e.target.value)}
+            onChange={(e) => { setSelectedOrg(e.target.value); setEnteredKey(''); }}
             className="w-full rounded-lg border border-neutral-200 px-3 py-2"
             required
           >
@@ -1778,6 +1763,15 @@ function OrgSandbox({ orgs, onEventCreated, onLog, onNotification }) {
           </select>
         </div>
 
+        {selectedOrg && <div className="text-sm">
+          <label>Organisation API key
+            <input className="block border rounded-lg p-2 w-full" type="password" autoComplete="off"
+              placeholder={keysByOrg.has(selectedOrg) ? 'Key available in this tab' : 'Enter an active key'}
+              required={!keysByOrg.has(selectedOrg)} value={enteredKey} onChange={e => setEnteredKey(e.target.value)} />
+          </label>
+          <p>New demo keys stay in memory until you leave this page. The owner can replace a lost or expired demo key without resetting the history.</p>
+          <button type="button" disabled={loading} className="text-blue-700 underline" onClick={renewKey}>Replace demo keys (owner only)</button>
+        </div>}
         <div>
           <label className="block text-sm font-medium text-neutral-700 mb-2">
             Action Type

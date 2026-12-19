@@ -84,7 +84,7 @@ export function signEvent(event, signingSecret) {
  * @returns {boolean} True if signature is valid
  */
 export function verifyEventSignature(event, signingSecret) {
-  if (!event.signature) {
+  if (!signingSecret || typeof event.signature !== 'string' || !/^[0-9a-f]{64}$/.test(event.signature)) {
     return false;
   }
   

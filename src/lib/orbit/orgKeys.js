@@ -9,7 +9,7 @@
 import crypto from 'crypto';
 
 export const API_KEY_HASH_VERSION = 1;
-const CREDENTIAL_FIELDS = ['apiKey', 'apiKeyHash', 'apiKeyHashVersion', 'signingSecret'];
+const CREDENTIAL_FIELDS = ['apiKey', 'apiKeyHash', 'apiKeyHashVersion', 'signingSecret', 'retiredSecrets'];
 
 export function hashApiKey(apiKey) {
   return crypto.createHash('sha256').update(String(apiKey)).digest('hex');
@@ -51,4 +51,11 @@ export function keyMigrationFor(org) {
     throw new Error(`org ${org.orgId}: stored apiKeyHash does not match its plaintext key`);
   }
   return { set: fields, deletePlaintext: true };
+}
+
+
+// Old signing keys are retained for reading v1 history only.
+export function eventSecret(org, event) {
+  if (!event.signingKeyId || event.signingKeyId === org.signingKeyId || !org.signingKeyId) return org.signingSecret;
+  return org.retiredSecrets?.find(entry => entry.id === event.signingKeyId)?.secret;
 }

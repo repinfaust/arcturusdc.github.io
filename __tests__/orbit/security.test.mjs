@@ -114,7 +114,7 @@ test('K2: no route compares API keys with !== or ===', () => {
 });
 
 test('authenticateOrg: missing headers, unknown org and wrong key are all 401-shaped', async () => {
-  const getOrg = async (id) => (id === 'o1' ? { orgId: 'o1', apiKeyHash: sha('good') } : null);
+  const getOrg = async (id) => (id === 'o1' ? { orgId: 'o1', apiKeyHash: sha('good'), keyExpiresAt: new Date(Date.now() + 60000) } : null);
   const h = (o, k) => req({ headers: { 'X-Orbit-Org-Id': o, 'X-Orbit-Api-Key': k } });
   assert.equal((await authenticateOrg(h('o1', 'good'), getOrg)).authenticated, true);
   assert.equal((await authenticateOrg(h('o1', 'bad'), getOrg)).authenticated, false);
@@ -176,7 +176,7 @@ test('K1/K5: creating an org stores only the hash and shows the key once', async
 test('K5: updating an existing org never returns or rewrites its credentials', async () => {
   let written;
   const { POST } = makeOrgsHandlers({
-    verifySession: async () => other, getOrg: async () => stored, getAllOrgs: async () => [],
+    verifySession: async () => owner, getOrg: async () => stored, getAllOrgs: async () => [],
     upsertOrg: async (d) => { written = d; return 'doc1'; }, now: () => new Date(0), toTimestamp: (d) => d, json,
   });
   const res = await POST(req({ body: { orgId: 'o1', displayName: 'Renamed' } }));

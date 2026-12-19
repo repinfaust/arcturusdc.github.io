@@ -6,20 +6,22 @@
 
 import { NextResponse } from 'next/server';
 import { addLedgerEvent, getUserEvents, getOrg, updateConsentState, getLatestEvent } from '@/lib/orbit/db-admin';
-import { validateEvent, generateEventId } from '@/lib/orbit/eventTypes';
+import { EVENT_SCHEMA, validateEvent, generateEventId } from '@/lib/orbit/eventTypes';
 import { signEvent, hashEvent } from '@/lib/orbit/signatures';
 import { verifySession } from '@/lib/orbit/auth';
-import { canReadUserRecords } from '@/lib/orbit/owner';
+import { canReadUserRecords, canWriteUserRecords } from '@/lib/orbit/owner';
 import { authenticateOrg } from '@/lib/orbit/orgAuth';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
   try {
     // Verify user session first
-    const session = await verifySession(request);
+    const session = await verifySession(request, 'orbit');
     if (!session.authenticated) {
       return NextResponse.json(
         { error: session.error || 'Authentication required' },
-        { status: 401 }
+        { status: session?.status || 401 }
       );
     }
 
@@ -31,6 +33,22 @@ export async function POST(request) {
 
     const body = await request.json();
     const { org } = auth;
+    if (!canWriteUserRecords(session, org, body.userId)) {
+      return NextResponse.json({ error: 'User outside authorised scope' }, { status: 403 });
+    }
+
+    // Never sign caller-supplied chain fields, untyped objects or nested metadata in v1.
+    const required = Object.hasOwn(EVENT_SCHEMA, body.eventType) && EVENT_SCHEMA[body.eventType].required;
+    const fields = required && ['eventType', ...required, ...(body.eventType === 'DATA_SHARED' ? ['purpose'] : [])];
+    const validToken = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,120}$/.test(value);
+    if (!fields || Object.keys(body).some(k => !fields.includes(k)) ||
+        !Object.entries(body).every(([key, value]) => key === 'scopes'
+          ? Array.isArray(value) && value.length && value.length <= 32 && value.every(validToken)
+          : validToken(value)) ||
+        (body.eventType === 'CONSENT_GRANTED' && body.consentStatus !== 'GRANTED') ||
+        (body.eventType === 'CONSENT_REVOKED' && body.consentStatus !== 'REVOKED')) {
+      return NextResponse.json({ error: 'Invalid declaration fields' }, { status: 400 });
+    }
 
     // Validate event
     const validation = validateEvent(body);
@@ -50,61 +68,28 @@ export async function POST(request) {
     const event = {
       ...body,
       eventId: body.eventId || generateEventId(),
-      signingKeyId: `org-${org.orgId}-key-1`,
+      signingKeyId: org.signingKeyId,
     };
 
     // Sign the event
     event.signature = signEvent(event, org.signingSecret);
 
-    // Get previous event for hash chain linking
-    try {
-      const previousEvent = await getLatestEvent(body.userId, body.orgId);
-      if (previousEvent && previousEvent.eventHash) {
-        event.previousEventHash = previousEvent.eventHash;
-        event.blockIndex = (previousEvent.blockIndex || 0) + 1;
-      } else {
-        event.blockIndex = 1;
-        // Don't set previousEventHash if there's no previous event
-      }
-    } catch (error) {
-      console.error('Error getting latest event for hash chain:', error);
-      // Continue without hash chain if it fails
-      event.blockIndex = 1;
-    }
-
-    // Compute event hash (for hash chain)
-    try {
-      const computedHash = hashEvent(event);
-      if (computedHash) {
-        event.eventHash = computedHash;
-      }
-    } catch (error) {
-      console.error('Error computing event hash:', error);
-      // Continue without hash if it fails
-    }
-
-    // Add to ledger (addLedgerEvent will clean undefined values)
+    const previous = await getLatestEvent(body.userId, org.orgId);
+    if (previous?.eventHash) event.previousEventHash = previous.eventHash;
+    event.blockIndex = (previous?.blockIndex || 0) + 1;
+    event.eventHash = hashEvent(event);
     const docId = await addLedgerEvent(event);
-
-    // Update consent state if consent event
-    if (body.eventType === 'CONSENT_GRANTED' || body.eventType === 'CONSENT_REVOKED') {
-      try {
-        await updateConsentState(
-          body.userId,
-          body.orgId,
-          body.consentScope,
-          body.consentStatus || (body.eventType === 'CONSENT_GRANTED' ? 'GRANTED' : 'REVOKED')
-        );
-      } catch (error) {
-        console.error('Error updating consent state:', error);
-        // Don't fail the event creation if consent state update fails
+    try {
+      if (body.eventType === 'CONSENT_GRANTED' || body.eventType === 'CONSENT_REVOKED') {
+        await updateConsentState(body.userId, body.orgId, body.consentScope, body.consentStatus);
       }
+      const { checkEventPolicies } = await import('@/lib/orbit/policyEngine');
+      await checkEventPolicies(event);
+    } catch (error) {
+      console.error('Orbit post-write check failed', error?.code || error?.name);
+      return NextResponse.json({ error: 'Event saved, checks incomplete. Review before retrying.',
+        eventId: event.eventId, checks: 'incomplete' }, { status: 500 });
     }
-
-    // Run policy engine (async, don't block response)
-    import('@/lib/orbit/policyEngine').then(({ checkEventPolicies }) => {
-      checkEventPolicies(event).catch(console.error);
-    });
 
     return NextResponse.json({
       success: true,
@@ -116,13 +101,8 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error('Error creating event:', error);
-    console.error('Error stack:', error.stack);
     return NextResponse.json(
-      { 
-        error: 'Failed to create event',
-        details: error.message,
-        stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-      },
+      { error: 'Failed to create event' },
       { status: 500 }
     );
   }
