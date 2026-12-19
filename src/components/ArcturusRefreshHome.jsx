@@ -2,9 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import appsData from "@/data/apps.json";
 import DecisionTreeHero from "@/components/DecisionTreeHero";
+import { catalogueFrom } from "@/lib/appCatalogue";
 
-const LIVE_APP_IDS    = ["adhd-acclaim", "unload", "toume", "dialled-mtb", "sprocket", "mandrake"];
-const DEV_APP_IDS     = ["rehabpath", "apex-state", "assumezero"];
 const FLAGSHIP_IDS    = ["dialled-mtb", "sprocket", "toume"];
 const DISPLAY_OVERRIDES = {
   "apex-state": { name: "Apex State" },
@@ -12,20 +11,12 @@ const DISPLAY_OVERRIDES = {
   rehabpath: { name: "Rehab Path" },
 };
 
-const byId = new Map(appsData.map((app) => [app.id, app]));
-const withDisplay = (id, status) => {
-  const app = byId.get(id);
-  if (!app) return null;
-  return {
-    ...app,
-    ...DISPLAY_OVERRIDES[id],
-    status,
-  };
-};
-
-const liveApps     = LIVE_APP_IDS.map((id) => withDisplay(id, "live")).filter(Boolean);
-const upcomingApps = DEV_APP_IDS.map((id) => withDisplay(id, "development")).filter(Boolean);
-const flagshipApps = FLAGSHIP_IDS.map((id) => withDisplay(id, "live")).filter(Boolean);
+// Lists and counts come from apps.json status via the shared catalogue (D-SITE-109).
+const catalogue = catalogueFrom(appsData);
+const withDisplay = (app) => ({ ...app, ...DISPLAY_OVERRIDES[app.id] });
+const liveApps     = catalogue.live.map(withDisplay);
+const upcomingApps = catalogue.development.map(withDisplay);
+const flagshipApps = FLAGSHIP_IDS.map((id) => liveApps.find((app) => app.id === id)).filter(Boolean);
 
 const capabilityRows = [
   {
@@ -321,8 +312,8 @@ export default function ArcturusRefreshHome() {
 
           <div className="grid border border-[#1c1c1a] bg-[#e3dcc9]/80 sm:grid-cols-2">
             {[
-              ["Live apps", String(liveApps.length).padStart(2, "0")],
-              ["Catalogue", String(liveApps.length + upcomingApps.length).padStart(2, "0")],
+              ["Live apps", String(catalogue.live.length).padStart(2, "0")],
+              ["Catalogue", String(catalogue.total).padStart(2, "0")],
             ].map(([label, value], index) => (
               <div
                 key={label}

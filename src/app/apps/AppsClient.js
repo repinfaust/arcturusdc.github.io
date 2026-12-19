@@ -2,20 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { catalogueFrom } from "@/lib/appCatalogue";
 
-// Newest first.
-const LIVE_IDS = [
-  "sidestand",
-  "dialled-mtb",
-  "rehabpath",
-  "sprocket",
-  "unload",
-  "mandrake",
-  "toume",
-  "adhd-acclaim",
-  "benzel",
-];
-const DEV_IDS  = ["apex-state", "assumezero", "hol-yoga", "syncfit"];
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+const countWord = (n) => NUMBER_WORDS[n] ?? String(n);
+
 
 const STATUS_LABEL = { live: "Live", comingSoon: "Coming soon", development: "In development" };
 
@@ -182,9 +173,10 @@ function AppTile({ app }) {
 }
 
 export default function AppsClient({ apps }) {
-  const byId = new Map(apps.map((a) => [a.id, a]));
-  const liveApps = LIVE_IDS.map((id) => byId.get(id)).filter(Boolean);
-  const devApps  = DEV_IDS.map((id) => byId.get(id)).filter(Boolean);
+  // Lists and counts come from apps.json status via the shared catalogue (D-SITE-109).
+  const catalogue = catalogueFrom(apps);
+  const liveApps = catalogue.live;
+  const devApps  = catalogue.development;
 
   return (
     <>
@@ -203,7 +195,7 @@ export default function AppsClient({ apps }) {
             </div>
             <div className="max-w-lg lg:pb-2">
               <p className="text-base leading-7 text-[#1c1c1a]/70 lg:text-lg">
-                Nine apps shipped to the App Store and Google Play. Maintenance logs for
+                {countWord(catalogue.live.length)} apps shipped to the App Store and Google Play. Maintenance logs for
                 riders who do their own spannering, structured recovery programmes, calm
                 tools for overloaded heads, and shared-care organising for separated
                 families. Small, specific products that do one job properly.
@@ -219,9 +211,9 @@ export default function AppsClient({ apps }) {
 
           <div className="mt-10 grid border border-[#1c1c1a] bg-[#e3dcc9]/80 sm:grid-cols-3">
             {[
-              ["Live", String(liveApps.length).padStart(2, "0")],
-              ["In development", String(devApps.length).padStart(2, "0")],
-              ["Total", String(liveApps.length + devApps.length).padStart(2, "0")],
+              ["Live", String(catalogue.live.length).padStart(2, "0")],
+              ["In development", String(catalogue.development.length).padStart(2, "0")],
+              ["Total", String(catalogue.total).padStart(2, "0")],
             ].map(([label, value], i) => (
               <div
                 key={label}

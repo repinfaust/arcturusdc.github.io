@@ -2818,3 +2818,24 @@ be a separate decision. The sandbox UI still shows the lowercase ID `experian` w
 
 Tests: `__tests__/orbit/renameDemoOrg.test.mjs` (dry run writes nothing, apply touches one field on one
 document, idempotent, refusals, the copy guard). All failed before the script and copy changes.
+
+## 2026-12-19 — App listings: one source for the homepage and /apps (D-SITE-109)
+
+The homepage said "06" live apps while `/apps` said "09". Cause (from Astra's audit, confirmed in code):
+both pages hardcoded their own ID lists. The homepage (`ArcturusRefreshHome.jsx`) listed 6 live and 3
+in development, left out `benzel` and `sidestand`, and showed `rehabpath` as in development. `/apps`
+(`AppsClient.js`) listed 9 live and 4 in development, left out `returno-companion` and `thereabouts`,
+and hardcoded "Nine apps" in its copy. `src/data/apps.json` has 9 live and 6 in development.
+
+Decision (David, 19 Dec): one source. `src/lib/appCatalogue.js` `catalogueFrom(apps)` derives the live and
+in-development lists and the total from each app's `status`. Both pages use it for their lists and
+counts, and `/apps` derives its "N apps shipped" wording from it. `returno-companion` and `thereabouts`
+now appear in development. Each `apps.json` entry gains an optional boolean `hidden` (all false today):
+`hidden: true` leaves an app out of every list and count without deleting its record. `DISPLAY_ORDER`
+sets display order only (newest first); an app it doesn't name is still listed. The homepage's
+curated flagship row (`FLAGSHIP_IDS`) is a selection, not a status list, and stays.
+
+Tests: `__tests__/catalogue/appCatalogue.test.mjs` (`npm run test:catalogue`) covers statuses and the
+`hidden` field in `apps.json`, membership from status alone, hidden apps excluded, the current 9/6
+counts, order, and that both pages call `catalogueFrom` with no hardcoded status lists or written-out
+counts. It failed before the change.
