@@ -1,0 +1,60 @@
+== ./applied/verify.sh
+OK   demo-lender block 5: imprint bc147a8ccd3b608737c4e9e51a71b1a9cfd3b15b13194f2bece10fe0b6bb7d81
+OK   demo-lender block 5: digicert time-stamp verified
+OK   demo-lender block 5: sectigo time-stamp verified
+OK   demo-agency-a block 1: imprint 6141da124adee9ec1e08bb7fd18d8f76ad0389c6644ccc589c80897805a4f1ea
+OK   demo-agency-a block 1: digicert time-stamp verified
+OK   demo-agency-a block 1: sectigo time-stamp verified
+OK   demo-agency-b block 3: imprint cc7160990deba2cde2b2cacaf3b1519b406a38702cc4e6d039cda38768e14e0e
+OK   demo-agency-b block 3: digicert time-stamp verified
+OK   demo-agency-b block 3: sectigo time-stamp verified
+chain: OK (3 chains, every block hash and link recomputed)
+ALL CHECKS PASSED
+== ./rejected/verify.sh
+OK   demo-lender block 5: imprint 855b978143d58f2ec30d1ff15348e79513a71d28936cfa04748bffb724c83a4c
+OK   demo-lender block 5: digicert time-stamp verified
+OK   demo-lender block 5: sectigo time-stamp verified
+OK   demo-agency-a block 1: imprint 13e9ea1058afd1407a2401b0003699ae8c1f744b557260f29d83d6603e1461d2
+OK   demo-agency-a block 1: digicert time-stamp verified
+OK   demo-agency-a block 1: sectigo time-stamp verified
+OK   demo-agency-b block 3: imprint bd4640ebeea9fe2cb4bfc1ccb0a14e98fd09f2bcc88bd7e20671eb7d7cb908f8
+OK   demo-agency-b block 3: digicert time-stamp verified
+OK   demo-agency-b block 3: sectigo time-stamp verified
+chain: OK (3 chains, every block hash and link recomputed)
+ALL CHECKS PASSED
+== ./conflict/verify.sh
+OK   demo-lender block 5: imprint ddc36b90aac07997df6a965f348d10a778d5bb6783198d421e48797809f3cecb
+OK   demo-lender block 5: digicert time-stamp verified
+OK   demo-lender block 5: sectigo time-stamp verified
+OK   demo-agency-a block 1: imprint 5f945ba62c56ec562ccfad7a00c4ee0f368e76fd0765b2a78ce5fdfc2a9f0709
+OK   demo-agency-a block 1: digicert time-stamp verified
+OK   demo-agency-a block 1: sectigo time-stamp verified
+OK   demo-agency-b block 4: imprint e3c345f279b355897696c92adb5fbc0566ec1f08cad506be0d190500da8f56b0
+OK   demo-agency-b block 4: digicert time-stamp verified
+OK   demo-agency-b block 4: sectigo time-stamp verified
+chain: OK (3 chains, every block hash and link recomputed)
+ALL CHECKS PASSED
+== ./missing/verify.sh
+OK   demo-lender block 5: imprint 6cb67d0a3052518dda9b3bc72e5146f5566f9b6a72a866e4d8b574fadea2704b
+OK   demo-lender block 5: digicert time-stamp verified
+OK   demo-lender block 5: sectigo time-stamp verified
+OK   demo-agency-a block 1: imprint 356b4db17cb3af11d4218b2705095d179378bc104815a5704b5914b7341aed07
+OK   demo-agency-a block 1: digicert time-stamp verified
+OK   demo-agency-a block 1: sectigo time-stamp verified
+OK   demo-agency-b block 1: imprint 54422f96c05b00423e7382b47ccab743da8d8d333cc9ad0ada6e53646ed0da8c
+OK   demo-agency-b block 1: digicert time-stamp verified
+OK   demo-agency-b block 1: sectigo time-stamp verified
+chain: OK (3 chains, every block hash and link recomputed)
+ALL CHECKS PASSED
+== ./receipt/verify.sh
+OK   demo-lender block 5: imprint da45b7cc87f2bbc665f54d320a561dac88c87b35368a8a0c471ce4364953a658
+OK   demo-lender block 5: digicert time-stamp verified
+OK   demo-lender block 5: sectigo time-stamp verified
+OK   demo-agency-a block 1: imprint 9bd79699fb2526a23da89537d04c210d24b437bd7ec4e22fdbe7d9ad56bab584
+OK   demo-agency-a block 1: digicert time-stamp verified
+OK   demo-agency-a block 1: sectigo time-stamp verified
+OK   demo-agency-b block 2: imprint 987594522ae26db122c2607a350afe0cefbb843d06d73a1f0c39351bd0d18d9b
+OK   demo-agency-b block 2: digicert time-stamp verified
+OK   demo-agency-b block 2: sectigo time-stamp verified
+chain: OK (3 chains, every block hash and link recomputed)
+ALL CHECKS PASSED

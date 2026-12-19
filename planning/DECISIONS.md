@@ -2911,8 +2911,24 @@ request, and each chain and its replies are written into staging as they arrive.
 ("a missing output folder is created before any request") failed before the fix. The TSAs have now been
 called once. A second run needs David's approval.
 
-**Pending David.** Approval for the second run. This entry must then record the date David ran `verify.sh`
-on the committed bundles, and its output summary.
+**Second real run, 19 Dec 2026, 20:34–20:34:52 UTC** (David approved it): all 30 tokens were granted
+and verified, each bundle's own `verify.sh` passed in staging, and the bundles were written to
+`public/orbit/demo/credit/` (with a copy at `~/dev/orbit-demo-bundles-2026-12-19`). The real tokens:
+DigiCert signs with RSA-4096 and SHA-256 and chains to DigiCert Trusted Root G4. Sectigo signs with RSA
+and SHA-384 and chains to USERTrust RSA. Those two roots are the `ca/` files.
+
+**Verified by David, 19 Dec 2026, 20:39,** on his Mac with Homebrew openssl@3, against the worktree
+bundles. `diff -rq` showed them identical to the backup copy. Result: **ALL CHECKS PASSED for all five
+scenarios** (applied, rejected, conflict, missing, receipt). In each, 3 chains had every block hash and
+link recomputed, and the DigiCert and Sectigo time-stamps verified on every chain head: 45 OK lines,
+0 FAIL. The full output is `planning/evidence/orbit-verify-2026-12-19.txt` (SHA-256
+`b16780a66a1f984a1aabf5eb804666e3521d440c18c490d431f6b4ec4390889a`).
+
+**Negative check (David, same session).** On a temporary copy, changing Agency B's outcome in `applied/`
+from "applied" to "rejected" made `verify.sh` fail with "demo-agency-b block 3: contents do not match
+its hash" and "last block is not the anchored head", then CHECKS FAILED, exit code 1.
+
+The committed bundles are those exact bytes.
 
 ## 2026-12-19 — Orbit: landing page leads with reconciliation (D-SITE-106)
 
@@ -2979,6 +2995,12 @@ fields, and legacy records still check) and `creditDemoBuild.test.mjs` (demo anc
 three failed before the change.
 
 What the copy may claim: nothing new.
+
+**Follow-up, separate from this build (David, 19 Dec 2026): static rendering.** The root
+`src/app/layout.js` sets `dynamic = "force-dynamic"`, so every route renders on demand, the public Orbit
+page included. D-SITE-106 asked for a static build; David decided to leave the setting as is. Any change
+would be a site-wide decision of its own. Also added to the inventory: the DigiCert token's cross-signed
+Trusted Root G4 expires on 9 Nov 2031, the earliest certificate date in the demo anchors.
 
 ## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
 

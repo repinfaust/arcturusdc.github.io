@@ -1,0 +1,19 @@
+[
+  {
+    "eventType": "AGENCY_OUTCOME",
+    "orgId": "demo-agency-a",
+    "eventId": "ev_cf017_demo_agency_a_01",
+    "occurredAt": "2026-11-06",
+    "chainVersion": 2,
+    "agencyId": "demo-agency-a",
+    "batchRef": "B42",
+    "recordRef": "A61",
+    "itemRef": "C17",
+    "outcome": "applied",
+    "signingKeyId": "demo-hmac-discarded",
+    "previousEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "blockIndex": 1,
+    "signature": "c209777152792859cd7dc6461d491f5810335855a517cc0c3dd8fbd29ae08741",
+    "eventHash": "9bb5cf4a27b132a2042102de3d3bc5a4864861bf301b7e2cf5a5b390e1c6cb28"
+  }
+]

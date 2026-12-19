@@ -1,0 +1,17 @@
+[
+  {
+    "eventType": "DISPUTE_REFERRED",
+    "orgId": "demo-agency-b",
+    "eventId": "ev_cf017_demo_agency_b_01",
+    "occurredAt": "2026-10-30",
+    "chainVersion": 2,
+    "agencyId": "demo-agency-b",
+    "disputeRef": "R30",
+    "lenderId": "demo-lender",
+    "signingKeyId": "demo-hmac-discarded",
+    "previousEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "blockIndex": 1,
+    "signature": "132aaa9c4b72c1cc7ed704d8d30855ac0e3de801404ae98f94d09104a5c94b3c",
+    "eventHash": "1e8f71303c12f4eda74b55cb3dd706d04c18a3fc434ac76ed7d438ee5a6a356f"
+  }
+]

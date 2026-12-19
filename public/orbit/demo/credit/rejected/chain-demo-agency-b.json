@@ -1,0 +1,51 @@
+[
+  {
+    "eventType": "DISPUTE_REFERRED",
+    "orgId": "demo-agency-b",
+    "eventId": "ev_cf017_demo_agency_b_01",
+    "occurredAt": "2026-10-30",
+    "chainVersion": 2,
+    "agencyId": "demo-agency-b",
+    "disputeRef": "R30",
+    "lenderId": "demo-lender",
+    "signingKeyId": "demo-hmac-discarded",
+    "previousEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "blockIndex": 1,
+    "signature": "9004c9315fdcfe031a7af93905ca8c16aa3aa340531f8ef5aa8b53b6cf538d13",
+    "eventHash": "fd86cc8937b493f415d2cde5d9740ae0b77b7fcfb9bd82e411209e22ea72fd58"
+  },
+  {
+    "eventType": "AGENCY_RECEIPT",
+    "orgId": "demo-agency-b",
+    "eventId": "ev_cf017_demo_agency_b_02",
+    "occurredAt": "2026-11-06",
+    "chainVersion": 2,
+    "agencyId": "demo-agency-b",
+    "batchRef": "B42",
+    "recordRef": "B62",
+    "scope": "batch",
+    "signingKeyId": "demo-hmac-discarded",
+    "previousEventHash": "fd86cc8937b493f415d2cde5d9740ae0b77b7fcfb9bd82e411209e22ea72fd58",
+    "blockIndex": 2,
+    "signature": "56adb6f37fa3320d9d2a48cdcaaecb9685c130efcd559a81e284c526beeb76c2",
+    "eventHash": "3e82fd5893e3cd97d9c9f898150c0fb9bbc890689879690e745e17ea6087784b"
+  },
+  {
+    "eventType": "AGENCY_OUTCOME",
+    "orgId": "demo-agency-b",
+    "eventId": "ev_cf017_demo_agency_b_03",
+    "occurredAt": "2026-11-07",
+    "chainVersion": 2,
+    "agencyId": "demo-agency-b",
+    "batchRef": "B42",
+    "recordRef": "B72",
+    "itemRef": "C17",
+    "outcome": "rejected",
+    "reasonCode": "reference-mismatch",
+    "signingKeyId": "demo-hmac-discarded",
+    "previousEventHash": "3e82fd5893e3cd97d9c9f898150c0fb9bbc890689879690e745e17ea6087784b",
+    "blockIndex": 3,
+    "signature": "90cd315f69c4d07ba758300389b6d4c9e7501d0dce7e0a118716ef72ba7f035b",
+    "eventHash": "22d92d33162ecd94da025f58adec06b557756d94544e57590938ff238dfb43a6"
+  }
+]
