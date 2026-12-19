@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { linkEventV2 } from '../../src/lib/orbit/chainV2.js';
 import { anchorImprint } from '../../src/lib/orbit/anchors.js';
 import { creditDemoEvents, scenarios, CASE_REF } from '../../src/lib/orbit/creditCase.js';
-import { timestampImprint, tokenDerFromReply, rootForToken, verifyTokenPlain, opensslVersion } from './anchor.mjs';
+import { timestampImprint, tokenDerFromReply, rootForToken, verifyTokenPlain, opensslVersion, IMPRINT_HASH_ALG } from './anchor.mjs';
 import { zipStore } from './zipStore.mjs';
 
 export const HMAC_KEY_ID = 'demo-hmac-discarded';
@@ -216,11 +216,11 @@ export async function buildCreditDemo({ outRoot, tsas, rootsPem, now = () => new
       for (const { orgId, events, head, stamp } of orgs) {
         put(`chain-${orgId}.json`, json(events));
         put(`${orgId}.tsq`, stamp.queryDer);
-        const anchor = { ...head, tsas: {} };
+        const anchor = { ...head, hashAlg: IMPRINT_HASH_ALG, tsas: {} };
         for (const t of tsas) {
           const tok = stamp.tokens[t.id];
           put(`${orgId}-${t.id}.tsr`, tok.replyDer);
-          anchor.tsas[t.id] = { vendor: tok.vendor, url: tok.url, genTime: tok.genTime, serial: tok.serial, policyOid: tok.policy, tokenDer: tokenDerFromReply(tok.replyDer).toString('base64') };
+          anchor.tsas[t.id] = { vendor: tok.vendor, url: tok.url, genTime: tok.genTime, serial: tok.serial, policyOid: tok.policy, tsaSigAlg: tok.tsaSigAlg, tokenDer: tokenDerFromReply(tok.replyDer).toString('base64') };
         }
         put(`anchor-${orgId}.json`, json(anchor));
       }
@@ -235,6 +235,7 @@ export async function buildCreditDemo({ outRoot, tsas, rootsPem, now = () => new
         orgs: orgs.map((o) => o.orgId),
         heads: orgs.map((o) => o.head),
         tsas: tsas.map((t) => ({ id: t.id, vendor: t.vendor, url: t.url })),
+        hashAlg: IMPRINT_HASH_ALG,
         imprint: 'sha256 of {"blockIndex":N,"eventHash":"...","orgId":"..."} (keys sorted, no spaces)',
         hmac: `HMAC-SHA256 with a per-run random secret per organisation (key id ${HMAC_KEY_ID}); the secret was discarded after the build and cannot be checked`,
         builtAt,

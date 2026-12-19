@@ -53,6 +53,7 @@ test('files: chains without recordedAt; anchors carry imprint and both tokens; m
   assert.equal(m.caseRef, 'CF-017');
   assert.match(m.tools.node, /^v\d+/);
   assert.match(m.tools.openssl, /OpenSSL/);
+  assert.equal(m.hashAlg, 'sha256');
   assert.ok(m.builtAt);
   for (const h of m.heads) {
     const events = JSON.parse(readFileSync(join(dir, `chain-${h.orgId}.json`), 'utf8'));
@@ -61,8 +62,10 @@ test('files: chains without recordedAt; anchors carry imprint and both tokens; m
     const a = JSON.parse(readFileSync(join(dir, `anchor-${h.orgId}.json`), 'utf8'));
     assert.equal(a.imprint, anchorImprint(h));
     assert.equal(a.imprint, h.imprint);
+    assert.equal(a.hashAlg, 'sha256');
     for (const t of ['digicert', 'sectigo']) {
       assert.ok(a.tsas[t].genTime && a.tsas[t].serial && a.tsas[t].policyOid);
+      assert.equal(a.tsas[t].tsaSigAlg, 'rsaEncryption with sha256');
       assert.ok(Buffer.from(a.tsas[t].tokenDer, 'base64').length > 100);
     }
   }

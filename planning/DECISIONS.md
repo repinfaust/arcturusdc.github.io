@@ -2959,6 +2959,27 @@ the analytics hooks and the prototype labels. All 7 fail against the pre-WS4 pag
 (production build, headless Chrome, local-test-TSA bundles, not committed): no horizontal scroll at 390,
 768, 1024 or 1440; no console errors; no Firebase or API requests; the redirect returns 308.
 
+## 2026-12-19 — Orbit: cryptographic inventory and algorithm metadata on anchors (D-SITE-107)
+
+WS5 of `planning/ORBIT_COMMERCIAL_BUILD_SPEC.md`. `planning/ORBIT_CRYPTO_INVENTORY.md` lists each primitive
+Orbit relies on (HMAC-SHA256, SHA-256, TSA token signatures, TSA certificate expiry, TLS, and the parked
+WS3 algorithms), where it is used (file:line), its risk class, and what happens if it weakens. It also
+records the re-time-stamping policy, documented only: renew before the earliest certificate expiry
+(Sectigo's fixture token: signer certificate until 24 Jun 2037) or on any algorithm deprecation,
+following the RFC 4998 Evidence Record Syntax idea, with OpenTimestamps as an optional third anchor.
+
+Code: new anchor records (`anchorHead`), demo anchors and demo manifests carry `hashAlg: 'sha256'`, and
+each token carries `tsaSigAlg`, read from its SignerInfo by `anchor.mjs` `tokenSigAlg` (the real Sectigo
+fixture reads `rsaEncryption with sha384`). Older records remain valid without these fields; a test
+checks that `checkAnchors` accepts them. This touches the code that writes David's next ledger anchor.
+It changes no stored record and runs nothing.
+
+Tests: `anchor.test.mjs` (`tokenSigAlg` on the real Sectigo token and a local TSA; new records carry the
+fields, and legacy records still check) and `creditDemoBuild.test.mjs` (demo anchors and manifest). All
+three failed before the change.
+
+What the copy may claim: nothing new.
+
 ## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
 
 David's decision (19 Dec). A real agency's name had no place in a demo shown to lenders and agencies.

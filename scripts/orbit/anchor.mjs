@@ -93,6 +93,23 @@ function inTemp(fn) {
   }
 }
 
+export const IMPRINT_HASH_ALG = 'sha256';
+
+/**
+ * The token's signature and digest algorithm, from its first SignerInfo (D-SITE-107), e.g.
+ * "rsaEncryption with sha384". Recorded so a weakened primitive can be found and re-anchored.
+ */
+export function tokenSigAlg(replyDer) {
+  return inTemp((dir) => {
+    writeFileSync(join(dir, 'r.tsr'), replyDer);
+    ossl(dir, 'ts', '-reply', '-in', 'r.tsr', '-token_out', '-out', 't.der');
+    const text = ossl(dir, 'cms', '-inform', 'DER', '-in', 't.der', '-cmsout', '-print');
+    const signer = text.slice(text.indexOf('signerInfos:'));
+    const alg = (label) => (signer.match(new RegExp(`${label}:\\s*\\n\\s*algorithm: (\\S+)`)) || [])[1] ?? 'unknown';
+    return `${alg('signatureAlgorithm')} with ${alg('digestAlgorithm')}`;
+  });
+}
+
 export function makeQuery(imprintHex) {
   if (!/^[0-9a-f]{64}$/.test(imprintHex)) throw new Error('imprint must be 64 hex characters');
   return inTemp((dir) => {
@@ -207,7 +224,7 @@ export async function anchorHead(db, { orgId, tsas, now = () => new Date(), serv
       const replyDer = Buffer.from(await tsa.post(queryDer));
       const v = verifyReply({ queryDer, replyDer, caFile: tsa.caFile, vendor: tsa.vendor, now: now() });
       if (!v.ok) throw new Error(v.error);
-      tokens[tsa.id] = { url: tsa.url, genTime: v.genTime, serial: v.serial, policy: v.policy, chain: v.chain, replyDer: replyDer.toString('base64') };
+      tokens[tsa.id] = { url: tsa.url, genTime: v.genTime, serial: v.serial, policy: v.policy, chain: v.chain, tsaSigAlg: tokenSigAlg(replyDer), replyDer: replyDer.toString('base64') };
     } catch (e) {
       failures.push(`${tsa.id}: ${e.message}`);
     }
@@ -215,7 +232,7 @@ export async function anchorHead(db, { orgId, tsas, now = () => new Date(), serv
   if (failures.length) throw new Error(`anchor refused, nothing stored: ${failures.join('; ')}`);
 
   await db.runTransaction(async (tx) => {
-    tx.create(ref, { ...record, imprint, tokens, anchoredAt: serverTimestamp() });
+    tx.create(ref, { ...record, imprint, hashAlg: IMPRINT_HASH_ALG, tokens, anchoredAt: serverTimestamp() });
   });
   return { status: 'anchored', ...record, imprint, tokens: Object.fromEntries(Object.entries(tokens).map(([k, v]) => [k, v.genTime])) };
 }
@@ -234,7 +251,7 @@ export async function timestampImprint({ imprint, tsas, now = () => new Date() }
       const replyDer = Buffer.from(await tsa.post(queryDer));
       const v = verifyReply({ queryDer, replyDer, caFile: tsa.caFile, vendor: tsa.vendor, now: now() });
       if (!v.ok) throw new Error(v.error);
-      tokens[tsa.id] = { url: tsa.url, vendor: tsa.vendor, genTime: v.genTime, serial: v.serial, policy: v.policy, replyDer };
+      tokens[tsa.id] = { url: tsa.url, vendor: tsa.vendor, genTime: v.genTime, serial: v.serial, policy: v.policy, tsaSigAlg: tokenSigAlg(replyDer), replyDer };
     } catch (e) {
       failures.push(`${tsa.id}: ${e.message}`);
     }

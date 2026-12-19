@@ -193,3 +193,24 @@ test('real Sectigo token: verifies with macOS-like roots via the fallback, and p
   write(pjoin(tmp, 'r46-only.pem'), r46);
   assert.equal(verifyReply({ queryDer, replyDer, caFile: pjoin(tmp, 'r46-only.pem'), vendor: 'Sectigo', now }).ok, false);
 });
+
+// ---- D-SITE-107: algorithm metadata on new anchors ----
+test('tokenSigAlg reads the signer algorithm from the token (real Sectigo fixture and local TSA)', async () => {
+  const { tokenSigAlg } = await import('../../scripts/orbit/anchor.mjs');
+  const sectigoReply = readFileSync(new URL('./fixtures/sectigo/reply.tsr', import.meta.url));
+  assert.equal(tokenSigAlg(sectigoReply), 'rsaEncryption with sha384');
+  const q = makeQuery(anchorImprint({ orgId: ORG, blockIndex: 1, eventHash: 'a'.repeat(64) }));
+  assert.equal(tokenSigAlg(await digicert.post(q)), 'rsaEncryption with sha256');
+});
+
+test('new anchor records carry hashAlg and each token its tsaSigAlg; older records without them still check', async () => {
+  const db = await chain(1);
+  await anchorHead(db, { orgId: ORG, tsas: TSAS, now: NOW, serverTimestamp: () => 'ts' });
+  const doc = db.docs.get(`orbit_evidence_anchors/${anchorDocId(ORG, 1)}`);
+  assert.equal(doc.hashAlg, 'sha256');
+  for (const t of ['digicert', 'sectigo']) assert.equal(doc.tokens[t].tsaSigAlg, 'rsaEncryption with sha256');
+  const { events } = await readEvidenceChain(db, ORG);
+  const { hashAlg, ...legacy } = doc;
+  const legacyTokens = Object.fromEntries(Object.entries(doc.tokens).map(([k, { tsaSigAlg, ...rest }]) => [k, rest]));
+  assert.equal(checkAnchors([{ ...legacy, tokens: legacyTokens }], events).ok, true);
+});
