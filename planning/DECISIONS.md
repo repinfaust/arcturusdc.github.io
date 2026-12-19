@@ -3040,6 +3040,24 @@ scenarios. `proof-pack-applied.zip`, unzipped to a clean folder, was self-contai
   for all five. A tampered `applied` with Node 24 gave CHECKS FAILED, exit 1; with no Node, INCOMPLETE,
   exit 2. David will re-verify, including one run with Node hidden from PATH.
 
+**Re-verification by David, 19 Dec 2026,** on his Mac with Homebrew openssl@3, on files extracted with
+`git archive` from `claude/orbit-ws5-crypto` at `ca0277c`:
+- Node v24.21.0: all five scenarios gave `RESULT: ALL CHECKS PASSED` (exit 0).
+  `proof-pack-rejected.zip`, unzipped on its own, passed (exit 0). A tampered record (Agency B
+  "applied" changed to "rejected" in `applied/`) gave `RESULT: CHECKS FAILED` (exit 1).
+- Node hidden from PATH: `RESULT: INCOMPLETE: time-stamps verified, records NOT checked` (exit 2).
+- Node v20.19.5 (his shell default): every run, the tampered one included, gave INCOMPLETE (exit 2). It
+  never falsely passed.
+
+**INCOMPLETE now says why (David's request before merge).** The result line ends with
+`(Node not found)` or `(found Node v<version>, need 22+)`. Tests cover both wordings: Node truly absent
+from PATH, the real Node 18.20.8, and a fake node reporting v20.19.5. All three failed before the change.
+Repacked with `--repack` (no request): only `verify.sh`, the `verify.sh` hash in each `manifest.json`
+and the five zips changed. My check on the real `applied` bundle: no Node gave
+`... records NOT checked (Node not found)` (exit 2); Node v20.19.5 gave
+`... records NOT checked (found Node v20.19.5, need 22+)` (exit 2); Node v24.21.0 gave
+`RESULT: ALL CHECKS PASSED` (exit 0).
+
 ## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
 
 David's decision (19 Dec). A real agency's name had no place in a demo shown to lenders and agencies.

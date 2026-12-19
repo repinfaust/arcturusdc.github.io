@@ -245,7 +245,7 @@ test('no Node: INCOMPLETE, exit 2, never ALL CHECKS PASSED, even for a tampered 
   for (const dir of [join(out, 'applied'), tamperedCopy()]) {
     const r = run(dir, pathWith(null));
     assert.equal(r.status, 2, r.stdout + r.stderr);
-    assert.equal(firstLine(r), 'RESULT: INCOMPLETE: time-stamps verified, records NOT checked');
+    assert.equal(firstLine(r), 'RESULT: INCOMPLETE: time-stamps verified, records NOT checked (Node not found)');
     assert.doesNotMatch(r.stdout, /ALL CHECKS PASSED/);
     assert.match(r.stdout, /Node 22 or later/);
   }
@@ -260,7 +260,7 @@ const NODE18 = (() => {
 test('Node below 22: INCOMPLETE, exit 2, version checked explicitly (no syntax error)', { skip: NODE18 ? false : 'no Node 18 installed' }, () => {
   const r = run(join(out, 'applied'), pathWith(NODE18));
   assert.equal(r.status, 2, r.stdout + r.stderr);
-  assert.equal(firstLine(r), 'RESULT: INCOMPLETE: time-stamps verified, records NOT checked');
+  assert.match(firstLine(r), /^RESULT: INCOMPLETE: time-stamps verified, records NOT checked \(found Node v18\.\d+\.\d+, need 22\+\)$/);
   assert.match(r.stdout, /Node 18\.\d+\.\d+ found; Node 22 or later/);
   assert.doesNotMatch(r.stdout + r.stderr, /SyntaxError/);
 });
@@ -300,4 +300,12 @@ test('every proof pack is self-contained: ca/ inside, no ../ or absolute entry n
     const r = run(join(tmp, `proof-pack-${s}`), pathWith(process.execPath));
     assert.equal(r.status, 0, `${s}: ${r.stdout}`);
   }
+});
+
+test('INCOMPLETE says why: the exact Node version found, from a fake node that reports v20.19.5', () => {
+  const bin = pathWith(null);
+  writeFileSync(join(bin, 'node'), '#!/bin/sh\nif [ "$1" = "-e" ]; then printf 20.19.5; exit 0; fi\nexit 9\n', { mode: 0o755 });
+  const r = run(join(out, 'applied'), bin);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.equal(firstLine(r), 'RESULT: INCOMPLETE: time-stamps verified, records NOT checked (found Node v20.19.5, need 22+)');
 });

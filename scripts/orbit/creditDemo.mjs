@@ -48,6 +48,7 @@ OPENSSL="\${OPENSSL:-openssl}"
 if [ -d ca ]; then CA=ca; else CA=../ca; fi
 fail=0
 incomplete=0
+why=""
 report=""
 say() { report="$report$1
 "; }
@@ -76,14 +77,14 @@ done
 say "(the token lines check the hash recorded in manifest.json; the chain lines check the records behind it)"
 if ! command -v node >/dev/null 2>&1; then
   say "NOT CHECKED records: Node not found. Install Node 22 or later to check every record's hash and link."
-  incomplete=1
+  incomplete=1; why="Node not found"
 else
   node_version=$(node -e 'process.stdout.write(process.versions.node)' 2>/dev/null || echo unknown)
   node_major=$(printf '%s' "$node_version" | cut -d. -f1)
   case "$node_major" in ''|*[!0-9]*) node_major=0 ;; esac
   if [ "$node_major" -lt 22 ]; then
     say "NOT CHECKED records: Node $node_version found; Node 22 or later is needed to check every record's hash and link."
-    incomplete=1
+    incomplete=1; why="found Node v$node_version, need 22+"
   elif chain=$(node verify-chain.mjs 2>&1); then
     say "$chain"
   else
@@ -93,7 +94,7 @@ fi
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: CHECKS FAILED"; status=1
 elif [ "$incomplete" -ne 0 ]; then
-  echo "RESULT: INCOMPLETE: time-stamps verified, records NOT checked"; status=2
+  echo "RESULT: INCOMPLETE: time-stamps verified, records NOT checked ($why)"; status=2
 else
   echo "RESULT: ALL CHECKS PASSED"; status=0
 fi
