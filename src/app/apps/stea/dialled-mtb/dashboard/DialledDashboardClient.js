@@ -459,47 +459,47 @@ function FunnelChart({ funnel }) {
   );
 }
 
-// Event-count funnel (GA4 lifetime counts, not a per-user sequential funnel —
-// see maintenanceEngagementFunnel doc comment in dialledDashboard.js). Drop-off
-// is measured against the funnel's own first stage, not against registeredUsers,
-// and any step-to-step drop >=40% is flagged, not just one hardcoded index.
-function EventFunnelChart({ stages, window = 'lifetime' }) {
-  const values = stages.map((step) => step[window] || 0);
-  const max = Math.max(1, ...values);
-  const first = values[0] || 0;
+// Keep GA4 cohorts separate from Firestore record timestamps.
+function ReturnReport({ ga4 }) {
+  const report = ga4?.retention;
+  const events = new Map((ga4?.eventCounts || []).map(row => [row.eventName, row]));
   return (
-    <div className="space-y-2.5">
-      {stages.map((step, index) => {
-        const value = values[index];
-        const share = first ? Math.round((value / first) * 100) : 0;
-        const prev = index > 0 ? values[index - 1] : null;
-        const drop = prev && prev > 0 ? Math.round(((prev - value) / prev) * 100) : 0;
-        const bigDrop = index > 0 && drop >= 40;
-        return (
-          <div key={step.stage} className="grid grid-cols-[170px_1fr] items-center gap-3 sm:grid-cols-[200px_1fr]">
-            <p className="text-xs font-semibold text-[#A8B0B8]">{step.label}</p>
-            <div className="flex items-center gap-3">
-              <div className="h-5 flex-1 overflow-hidden rounded-r-[4px] bg-white/[0.04]">
-                <div
-                  className="h-full rounded-r-[4px]"
-                  style={{ width: `${Math.max(1.5, (value / max) * 100)}%`, background: COLOR_FREE }}
-                  title={`${step.label}: ${value} events (${share}% of ${stages[0].label.toLowerCase()})`}
-                />
-              </div>
-              <p className="w-28 shrink-0 font-mono text-xs text-[#F4F6F8]">
-                {numberFormat.format(value)}
-                <span className="ml-1.5 text-[#68717A]">{share}%</span>
-              </p>
-              {bigDrop ? (
-                <span className="shrink-0 rounded-full border border-red-400/30 bg-red-400/10 px-2 py-0.5 text-[10px] font-black text-red-300">
-                  −{drop}% drop
-                </span>
-              ) : null}
-            </div>
+    <SectionCard eyebrow="App use" title="Who came back?"
+      subtitle="GA4 active users on each exact day after their first session. Includes pre-registration use and reflects analytics consent. Separate from saved records and subscription status.">
+      {report?.days ? (
+        <>
+          <p className="mb-3 text-sm">First sessions from {report.start} to {report.end}. {report.thresholded && 'GA4 privacy thresholds may apply.'}</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {report.days.map(({day, active, total, reported}) => (
+              <StatTile key={day} label={`Day ${day}`}
+                value={total ? `${active} / ${total}` : '—'}
+                hint={`${total ? (100 * active / total).toFixed(1) + '% · ' : ''}${reported}/7 daily cohorts reported`} />
+            ))}
           </div>
-        );
-      })}
-    </div>
+          <p className="mt-2 text-xs">Only reported dates contribute. Missing days are unknown. Small groups can fluctuate sharply.</p>
+        </>
+      ) : <p>{report?.error || ga4?.error || 'Refresh for a new snapshot. No retention data in this snapshot.'}</p>}
+      <h3 className="mt-6 mb-2 font-bold">Screen visits · 30 complete days</h3>
+      {ga4?.screens?.length ? ga4.screens.map(screen => (
+        <p className="text-sm" key={screen.name}>{screen.name.replaceAll('_', ' ')} · {screen.users} users · {screen.views} views</p>
+      )) : <p>{ga4?.screens ? 'No matching screens reported.' : 'Screen report unavailable.'}</p>}
+      <p className="text-xs mt-2">Opening a screen requires no save. Screen totals include first visits and cannot identify which rider returned.</p>
+      <h3 className="mt-6 mb-2 font-bold">Actions · 30 complete days</h3>
+      <table className="w-full text-left text-sm">
+        <thead><tr><th>Action</th><th>Users</th><th>Events</th></tr></thead>
+        <tbody>{[
+          ['quick_setup_saved', 'Quick setup saved'], ['setup_save', 'Setup saved'],
+          ['ride_create', 'Ride creation events'], ['maintenance_counter_viewed', 'Counters viewed'],
+          ['maintenance_complete', 'Task completed'], ['service_logged', 'Service logged'],
+          ['advisor_generate', 'Advisor request'], ['paywall_shown', 'Paywall opened'],
+          ['paywall_converted', 'Purchase callback'],
+        ].map(([name, label]) => {
+          const row = events.get(name);
+          return <tr key={name}><td>{label}</td><td>{row?.users30d ?? '—'}</td><td>{row?.users30d == null ? '—' : row.last30d}</td></tr>;
+        })}</tbody>
+      </table>
+      <p className="mt-2 text-xs">A dash means no reported row. Users overlap across actions. Purchase callbacks do not establish paid revenue.</p>
+    </SectionCard>
   );
 }
 
@@ -1172,7 +1172,7 @@ function RiderDetailTable({ users }) {
             <SortableTh label="AI" sortKey="aiConversations" sort={sort} onSort={toggleSort} align="right" className="pb-3 pr-3" />
             <SortableTh label="Strava" sortKey="stravaConnected" sort={sort} onSort={toggleSort} className="pb-3 pr-3" />
             <SortableTh label="Days to bike" sortKey="daysToFirstBike" sort={sort} onSort={toggleSort} align="right" className="pb-3 pr-3" />
-            <SortableTh label="Last active" sortKey="lastActiveAt" sort={sort} onSort={toggleSort} className="pb-3" />
+            <SortableTh label="Last recorded action" sortKey="lastActiveAt" sort={sort} onSort={toggleSort} className="pb-3" />
           </tr>
         </thead>
         <tbody className="divide-y divide-white/5">
@@ -1196,7 +1196,7 @@ function RiderDetailTable({ users }) {
               <td className="py-2 pr-3 text-right font-mono text-[#F4F6F8]">{row.aiConversations}</td>
               <td className="py-2 pr-3 text-[#D7DCE0]">{row.stravaConnected ? 'Yes' : '—'}</td>
               <td className="py-2 pr-3 text-right font-mono text-[#D7DCE0]">{row.daysToFirstBike ?? '—'}</td>
-              <td className="py-2 text-[#D7DCE0]">{row.lastActiveAt ? formatDate(row.lastActiveAt) : 'Never'}</td>
+              <td className="py-2 text-[#D7DCE0]">{row.lastActiveAt ? formatDate(row.lastActiveAt) : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -1656,7 +1656,7 @@ export default function DialledDashboardClient() {
                   <SectionCard
                     eyebrow="Onboarding"
                     title="% of free users who added at least one bike"
-                    subtitle="Cumulative, lifetime-accurate — scoped to users who are free today, so upgrading to premium never causes this line to drop."
+                    subtitle="Current free accounts with a known first bike date. Undated bikes cannot be placed on this chart."
                   >
                     <TrendChart
                       ariaLabel="Percentage of free users with at least one bike over time"
@@ -1699,7 +1699,7 @@ export default function DialledDashboardClient() {
                 </SectionCard>
 
                 {ga4Ready && topEvents.length ? (
-                  <SectionCard eyebrow="App events" title="Top GA4 events" subtitle="All users, aggregate. Lifetime vs last 30 days.">
+                  <SectionCard eyebrow="App events" title="Top GA4 events" subtitle="GA4 users, aggregate. Lifetime vs last 30 complete days.">
                     <TopEventsTable events={topEvents} />
                   </SectionCard>
                 ) : null}
@@ -1708,6 +1708,8 @@ export default function DialledDashboardClient() {
 
             {activeTab === 'engagement' ? (
               <>
+                {snapshot.schemaVersion >= 2 ? <ReturnReport ga4={ga4} /> :
+                  <p>Legacy data includes imported rides and excludes setup edits. Refresh to calculate the new measures.</p>}
                 <EmptyGaragePromptFunnel ga4={ga4} ga4Ready={ga4Ready} bikesCreatedLast30d={snapshot.onboarding.bikesCreatedLast30d} />
 
                 <StravaSyncErrorsBanner
@@ -1719,7 +1721,7 @@ export default function DialledDashboardClient() {
                 <SectionCard
                   eyebrow="Free vs premium"
                   title="Which features free riders actually touch"
-                  subtitle="Share of each segment that has ever used the feature, with lifetime event volumes. Free riders who never reach a feature can never convert on it."
+                  subtitle="Share of each segment that has ever used the feature, with lifetime event volumes. Service dates describe recorded servicing, not app visits."
                 >
                   <FeatureMatrix
                     featureMatrix={snapshot.engagement.featureMatrix}
@@ -1730,20 +1732,19 @@ export default function DialledDashboardClient() {
 
                 <SectionCard
                   eyebrow="Maintenance"
-                  title="Where the maintenance nudge loses people"
-                  subtitle="Home's due-tasks card, shown → tapped → arrived at the maintenance tab via that card → actually logged something. Event counts, not a per-user sequential funnel — a step here is a signal, not proof every user in it came from the step before."
-                >
-                  {snapshot.maintenanceEngagementFunnel?.available ? (
+                  title="Maintenance activity"
+                  subtitle="Independent GA4 event totals. Home loads include refreshes and empty garages. Visibility requires at least half the card in view on instrumented builds.">
+                  {snapshot.schemaVersion >= 2 && snapshot.maintenanceEngagementFunnel?.available ? (
                     <>
-                      <EventFunnelChart stages={snapshot.maintenanceEngagementFunnel.stages} window="lifetime" />
-                      <p className="mt-3 text-[10px] leading-4 text-[#68717A]">
-                        Lifetime counts shown. Breakdowns below use GA4 custom dimensions registered 2026-07-14 — no
-                        backfill, so only events logged after that date carry a value.
-                      </p>
-
+                      <table className="w-full text-left text-sm">
+                        <thead><tr><th>Event</th><th>Lifetime</th><th>Last 30d</th></tr></thead>
+                        <tbody>{snapshot.maintenanceEngagementFunnel.stages.map(row =>
+                          <tr key={row.stage}><td>{row.label}</td><td>{row.lifetime}</td><td>{row.last30d}</td></tr>)}</tbody>
+                      </table>
+                      <p className="mt-3 text-xs">Older events may lack usable dimensions. A missing source cannot identify a navigation path.</p>
                       <div className="mt-6 grid gap-5 sm:grid-cols-2">
                         <div className="rounded-lg border border-white/10 bg-[#0D1013] p-4">
-                          <p className="text-xs font-bold text-[#D7DCE0]">Shown — split by tasks actually due</p>
+                          <p className="text-xs font-bold text-[#D7DCE0]">Home loads by due count</p>
                           {snapshot.maintenanceEngagementFunnel.dueCountBreakdown?.available ? (
                             <div className="mt-3">
                               <BreakdownBars
@@ -1751,11 +1752,7 @@ export default function DialledDashboardClient() {
                                   label: bucket.label,
                                   count: bucket.count,
                                 }))}
-                                totalHint={
-                                  snapshot.maintenanceEngagementFunnel.dueCountBreakdown.noActiveBikeCount > 0
-                                    ? `Plus ${numberFormat.format(snapshot.maintenanceEngagementFunnel.dueCountBreakdown.noActiveBikeCount)} shown with no active bike (due count not meaningful for these).`
-                                    : 'All shown events had an active bike.'
-                                }
+                                totalHint="Home loads across all builds"
                               />
                             </div>
                           ) : (
@@ -1769,7 +1766,7 @@ export default function DialledDashboardClient() {
                             <div className="mt-3">
                               <BreakdownBars
                                 rows={snapshot.maintenanceEngagementFunnel.navSourceBreakdown.sources.map((entry) => ({
-                                  label: entry.navSource === 'home_due_card' ? 'Home due-tasks card' : entry.navSource === '(not set)' ? 'Bottom nav / other' : entry.navSource,
+                                  label: entry.navSource === 'home_due_card' ? 'Home due-tasks card' : ['(not set)', 'unknown'].includes(entry.navSource) ? 'Unattributed' : entry.navSource,
                                   count: entry.count,
                                 }))}
                               />
@@ -1782,7 +1779,7 @@ export default function DialledDashboardClient() {
                     </>
                   ) : (
                     <div className="rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-4 py-4 text-xs leading-5 text-[#B9A98C]">
-                      GA4 access pending — {snapshot.maintenanceEngagementFunnel?.reason || 'not configured yet.'}
+                      {snapshot.schemaVersion >= 2 ? snapshot.maintenanceEngagementFunnel?.reason || 'GA4 data unavailable.' : 'Refresh for corrected maintenance counts.'}
                     </div>
                   )}
                 </SectionCard>
@@ -1790,7 +1787,7 @@ export default function DialledDashboardClient() {
                 <SectionCard
                   eyebrow="Activity"
                   title="How recently each segment was active"
-                  subtitle="Activity = rides, AI exchanges, maintenance logs or bike edits — deliberate in-app actions only."
+                  subtitle="Recorded actions only. Includes bike creation, latest setup save, manual rides, service entries and AI. Excludes imports and read-only visits in version 2."
                 >
                   <div className="grid gap-px overflow-hidden rounded-lg border border-white/10 bg-white/10 sm:grid-cols-2">
                     {['free', 'premium'].map((segment) => {
@@ -1805,8 +1802,8 @@ export default function DialledDashboardClient() {
                           <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
                             <div><dt className="text-[#68717A]">Active 7d</dt><dd className="mt-0.5 font-mono text-lg font-bold text-[#F4F6F8]">{stats.active7d}</dd></div>
                             <div><dt className="text-[#68717A]">Active 30d</dt><dd className="mt-0.5 font-mono text-lg font-bold text-[#F4F6F8]">{stats.active30d}</dd></div>
-                            <div><dt className="text-[#68717A]">Never active</dt><dd className="mt-0.5 font-mono text-lg font-bold text-[#F4F6F8]">{stats.neverActive}</dd></div>
-                            <div><dt className="text-[#68717A]">Avg actions / active user / 30d</dt><dd className="mt-0.5 font-mono text-lg font-bold text-[#F4F6F8]">{stats.avgEventsPerActive30d}</dd></div>
+                            <div><dt className="text-[#68717A]">No dated action</dt><dd className="mt-0.5 font-mono text-lg font-bold text-[#F4F6F8]">{stats.neverActive}</dd></div>
+                            <div><dt className="text-[#68717A]">Avg dated records / active account / 30d</dt><dd className="mt-0.5 font-mono text-lg font-bold text-[#F4F6F8]">{stats.avgEventsPerActive30d}</dd></div>
                           </dl>
                         </div>
                       );
@@ -1817,15 +1814,18 @@ export default function DialledDashboardClient() {
                 <SectionCard
                   eyebrow="Onboarding"
                   title="Registration → first bike"
-                  subtitle={`${snapshot.onboarding.pctNeverCreatedBike}% of all registrants never created a bike. Median time to first bike for those who did: ${snapshot.onboarding.medianDaysToFirstBike ?? '—'} day(s). Without a bike there is no setup, no maintenance, no Strava — the product is inert.`}
+                  subtitle={snapshot.schemaVersion >= 2
+                    ? `${snapshot.onboarding.pctNeverCreatedBike}% have no bike record. Median time among known dates is ${snapshot.onboarding.medianDaysToFirstBike ?? '—'} whole days.`
+                    : 'Legacy snapshot. Refresh to separate missing timestamps from absent bikes.'}
                 >
-                  <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/10 bg-white/10 sm:grid-cols-5">
+                  <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/10 bg-white/10 sm:grid-cols-3">
                     {[
-                      ['Same day', snapshot.onboarding.timeToFirstBike.sameDay],
+                      ['Under 24h', snapshot.onboarding.timeToFirstBike.sameDay],
                       ['1–3 days', snapshot.onboarding.timeToFirstBike.d1to3],
                       ['4–7 days', snapshot.onboarding.timeToFirstBike.d4to7],
                       ['8+ days', snapshot.onboarding.timeToFirstBike.d8plus],
-                      ['Never', snapshot.onboarding.timeToFirstBike.never],
+                      [snapshot.schemaVersion >= 2 ? 'No bike' : 'No dated bike', snapshot.onboarding.timeToFirstBike.never],
+                      ...(snapshot.schemaVersion >= 2 ? [['Unknown date', snapshot.onboarding.timeToFirstBike.unknown]] : []),
                     ].map(([label, value]) => (
                       <StatTile key={label} label={label} value={numberFormat.format(value)} />
                     ))}

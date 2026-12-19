@@ -2730,3 +2730,6 @@ rate must be reported alongside any result.
 
 Standing position unchanged: no bet until the project's end point and all five gates pass.
 Registration authorises nothing.
+
+## 2026-12-17 — Dialled rider measurement (D-SITE-100)
+David approved analytics first. Snapshot v2 separates timestamped records from GA4 exact-day active-user cohorts. Imported ride documents count as rides, never as visits. Latest setup save is a record, generic bike changes cannot prove foreground use. Missing bike dates stay unknown. A task with a service date is distinct from a service history entry. Independent GA4 Home loads, visible cards, taps, task completions and logs must not imply sequential drop-off. Preserve missing values. D-222 in the app preserves registered parameter case. Existing workspace, snapshot, auth and consent boundaries remain. No raw account identifiers in GA4, no new infrastructure or backfill. Real cohorts require an authorised refresh after deployment.
