@@ -197,7 +197,7 @@ Extend `creditCase.js` to read the demo bundles and produce, per agency:
 
 **Separate the two in the UI:** integrity says the record is unchanged since the anchor time. It does not say the record is true.
 
-**14-day indicator:** days from `DISPUTE_RECEIVED` to each agency outcome, against a 14-day window. Label it "proposed in FCA CP26/7; final rules pending (FCA update expected 2027)". All dates are fictional and computed deterministically. Never use `Date.now()` in the assessment.
+**Corrected 19 Dec (David):** CP26/7's 14-day duty is the lender's response to the agency's referral (s159, paras 3.76–3.77). The clock runs from `DISPUTE_REFERRED` to `LENDER_RESPONDED`; agency outcome timing is shown separately with no deadline. Original wording, superseded: **14-day indicator:** days from `DISPUTE_RECEIVED` to each agency outcome, against a 14-day window. Label it "proposed in FCA CP26/7; final rules pending (FCA update expected 2027)". All dates are fictional and computed deterministically. Never use `Date.now()` in the assessment.
 
 Keep the existing suggested customer reply and next action. Keep `caseReport` output backward compatible, so existing tests still pass.
 
@@ -220,6 +220,8 @@ The D-SITE-104 entry must cite the verification:
 - All tests pass: parity, schema, scenario mapping, tamper, claims guard.
 
 ### WS3 — Party attribution: organisations sign their own declarations (D-SITE-105, demo only)
+
+**Parked 19 Dec (David):** don't build org-held signatures until a buyer asks for non-repudiation. The design notes below are kept for that point.
 
 **The gap:** Orbit signs on receipt with HMAC. Anchoring proves a record hasn't changed. It doesn't prove the agency made the declaration, and in a lender–agency dispute that's the question.
 

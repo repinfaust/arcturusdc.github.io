@@ -82,11 +82,14 @@ export function generateEventId() {
 export const EVIDENCE_FAMILIES = {
   control: ['CONTROL_TRIGGERED', 'CONTROL_OVERRIDDEN', 'ESCALATION_REQUESTED', 'HUMAN_REVIEW_REQUESTED', 'HUMAN_REVIEW_COMPLETED'],
   evaluation: ['EVALUATION_RUN', 'RUBRIC_VERSIONED', 'HUMAN_AUDIT_COMPLETED', 'REGRESSION_DETECTED', 'CLAIM_WITHDRAWN', 'PREREGISTRATION_FROZEN'],
+  // D-SITE-103: a credit-file correction, declared item by item by the lender and each agency.
+  credit: ['DISPUTE_REFERRED', 'DISPUTE_RECEIVED', 'CORRECTION_APPROVED', 'CORRECTION_SUBMITTED', 'LENDER_RESPONDED', 'AGENCY_RECEIPT', 'AGENCY_OUTCOME', 'CUSTOMER_UPDATED', 'CASE_CLOSED'],
 };
 
 export const EVIDENCE_EVENT_TYPES = Object.fromEntries(
-  [...EVIDENCE_FAMILIES.control, ...EVIDENCE_FAMILIES.evaluation].map((t) => [t, t])
+  Object.values(EVIDENCE_FAMILIES).flat().map((t) => [t, t])
 );
+const CREDIT_TYPES = new Set(EVIDENCE_FAMILIES.credit);
 
 const IDENT = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const EVENT_ID = /^[a-z0-9][a-z0-9_-]{2,63}$/;
@@ -130,6 +133,69 @@ const EVIDENCE_FIELDS = {
 };
 
 const COMMON_REQUIRED = ['eventType', 'orgId', 'eventId', 'system', 'occurredAt', 'chainVersion'];
+
+/* Credit family (D-SITE-103). Each type has its own allow-list, so an AGENCY_RECEIPT cannot
+   carry an item outcome and no credit field can appear on a control or evaluation event.
+   DISPUTE_REFERRED / LENDER_RESPONDED carry the CP26/7 response clock (agency referral to lender
+   response); agency outcomes carry no deadline.
+   References are short uppercase identifiers (CF-017, C17, B42); everything else is an enum. */
+const REF = /^[A-Z][A-Z0-9-]{1,23}$/;
+const oneOf = (...values) => (v) => values.includes(v);
+export const CREDIT_ENUMS = {
+  channel: ['agency-referral', 'phone', 'email', 'letter', 'web'],
+  reviewerRole: ['complaints-handler', 'credit-reporting', 'team-lead'],
+  outcome: ['applied', 'rejected'],
+  reasonCode: ['reference-mismatch', 'data-format', 'duplicate', 'superseded'],
+  closureCode: ['resolved-confirmed', 'resolved-partial', 'withdrawn'],
+  responseCode: ['amended', 'no-change', 'information-requested'],
+  scope: ['batch'],
+};
+const CREDIT_FIELDS = {
+  eventType: (v) => CREDIT_TYPES.has(v),
+  orgId: str(EVENT_ID),
+  eventId: str(EVENT_ID),
+  occurredAt: EVIDENCE_FIELDS.occurredAt,
+  chainVersion: EVIDENCE_FIELDS.chainVersion,
+  recordRef: str(REF),
+  caseRef: str(REF),
+  itemRef: str(REF),
+  batchRef: str(REF),
+  agencyId: str(EVENT_ID),
+  lenderId: str(EVENT_ID),
+  disputeRef: str(REF),
+  messageTemplateId: str(IDENT),
+  ...Object.fromEntries(Object.entries(CREDIT_ENUMS).map(([k, values]) => [k, oneOf(...values)])),
+};
+const CREDIT_COMMON = ['eventType', 'orgId', 'eventId', 'occurredAt', 'chainVersion'];
+export const CREDIT_SCHEMA = {
+  DISPUTE_REFERRED: { required: ['disputeRef', 'lenderId', 'agencyId'] },
+  DISPUTE_RECEIVED: { required: ['caseRef', 'channel'], optional: ['disputeRef'] },
+  CORRECTION_APPROVED: { required: ['caseRef', 'itemRef', 'reviewerRole'] },
+  CORRECTION_SUBMITTED: { required: ['caseRef', 'itemRef', 'batchRef', 'agencyId'] },
+  LENDER_RESPONDED: { required: ['caseRef', 'disputeRef', 'agencyId', 'responseCode'] },
+  AGENCY_RECEIPT: { required: ['batchRef', 'agencyId', 'scope'] },
+  AGENCY_OUTCOME: { required: ['itemRef', 'batchRef', 'agencyId', 'outcome'], optional: ['reasonCode'] },
+  CUSTOMER_UPDATED: { required: ['caseRef', 'messageTemplateId'] },
+  CASE_CLOSED: { required: ['caseRef', 'closureCode'] },
+};
+
+const AGENCY_DECLARED = new Set(['DISPUTE_REFERRED', 'AGENCY_RECEIPT', 'AGENCY_OUTCOME']);
+
+function validateCreditEvent(event, present) {
+  const schema = CREDIT_SCHEMA[event.eventType];
+  const required = [...CREDIT_COMMON, ...schema.required];
+  const allowed = new Set([...required, ...(schema.optional || []), 'recordRef']);
+  const errors = [];
+  for (const k of present) {
+    if (!allowed.has(k)) errors.push(`unknown field for ${event.eventType}: ${k}`);
+    else if (!CREDIT_FIELDS[k](event[k])) errors.push(`invalid ${k}`);
+  }
+  for (const k of required) if (!present.includes(k)) errors.push(`missing ${k}`);
+  if (AGENCY_DECLARED.has(event.eventType) && present.includes('agencyId') && event.agencyId !== event.orgId) {
+    errors.push('agencyId must equal orgId: an agency declares on its own chain');
+  }
+  return { valid: errors.length === 0, errors };
+}
 const CONTROL_REQUIRED = ['version', 'controlId', 'policyHash'];
 
 export const EVIDENCE_SCHEMA = {
@@ -167,8 +233,9 @@ export function validateEvidenceEvent(event) {
   if (event === null || typeof event !== 'object' || Array.isArray(event)) {
     return { valid: false, errors: ['event must be an object'] };
   }
-  const errors = [];
   const present = Object.keys(event).filter((k) => event[k] !== undefined);
+  if (CREDIT_TYPES.has(event.eventType)) return validateCreditEvent(event, present);
+  const errors = [];
 
   for (const k of present) {
     if (!Object.prototype.hasOwnProperty.call(EVIDENCE_FIELDS, k)) errors.push(`unknown field: ${k}`);

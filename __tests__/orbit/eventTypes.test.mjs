@@ -32,9 +32,11 @@ const bad = (e, re) => {
 };
 
 test('eleven types: the nine from the direction note, HUMAN_REVIEW_COMPLETED and PREREGISTRATION_FROZEN', () => {
-  assert.deepEqual(Object.keys(EVIDENCE_EVENT_TYPES).sort(), Object.keys(VALID).sort());
-  assert.deepEqual(EVIDENCE_FAMILIES.control.sort(), ['CONTROL_OVERRIDDEN', 'CONTROL_TRIGGERED', 'ESCALATION_REQUESTED', 'HUMAN_REVIEW_COMPLETED', 'HUMAN_REVIEW_REQUESTED']);
-  assert.deepEqual(EVIDENCE_FAMILIES.evaluation.sort(), ['CLAIM_WITHDRAWN', 'EVALUATION_RUN', 'HUMAN_AUDIT_COMPLETED', 'PREREGISTRATION_FROZEN', 'REGRESSION_DETECTED', 'RUBRIC_VERSIONED']);
+  // The credit family (D-SITE-103) is covered in creditEvents.test.mjs.
+  const nonCredit = Object.keys(EVIDENCE_EVENT_TYPES).filter((t) => !EVIDENCE_FAMILIES.credit.includes(t));
+  assert.deepEqual(nonCredit.sort(), Object.keys(VALID).sort());
+  assert.deepEqual([...EVIDENCE_FAMILIES.control].sort(), ['CONTROL_OVERRIDDEN', 'CONTROL_TRIGGERED', 'ESCALATION_REQUESTED', 'HUMAN_REVIEW_COMPLETED', 'HUMAN_REVIEW_REQUESTED']);
+  assert.deepEqual([...EVIDENCE_FAMILIES.evaluation].sort(), ['CLAIM_WITHDRAWN', 'EVALUATION_RUN', 'HUMAN_AUDIT_COMPLETED', 'PREREGISTRATION_FROZEN', 'REGRESSION_DETECTED', 'RUBRIC_VERSIONED']);
 });
 
 for (const type of Object.keys(VALID)) {

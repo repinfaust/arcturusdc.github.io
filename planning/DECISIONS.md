@@ -1547,7 +1547,6 @@ statement that explicit consent is still an app-side gap; publishing this policy
 claim to implement consent. No app code, auth, backend, dependencies, collection or
 infrastructure changes. Billing fixes are being handled separately by Claude.
 
-
 ## 2026-10-19 — RehabPath 1.3.1 reviewed optional AI context disclosure
 The RehabPath release work approved individually selected activity notes, symptom readings and additional details, on-device redaction and editable outgoing/returned review gates (RehabPath planning/DECISIONS.md, 17 October). The public policy and two product descriptions still say written notes never reach AI. Prepare factual copy alignment on codex/rehabpath-131-policy from origin/main in a bounded isolated website worktree, preserving existing retention/deletion claims and all site functionality. No backend, auth, collection, dependency or service changes. David explicitly approved publishing the exact correction in the RehabPath project’s planning/PUBLIC_POLICY_1.3.1_CORRECTION.md and then submitting the Play closed test on 19 October. Use the existing Git/Vercel publication path, verify production Ready and the live policy wording before sending the Alpha/Data Safety changes for review.
 
@@ -2473,7 +2472,6 @@ User asked to reduce visual noise and focus the record on the clean data window.
 - **Stuck "Upcoming" games aged out.** `STALE_UPCOMING_MS = 24h`: a non-final game whose `scheduledFirstPitch` is >24h in the past (postponed/suspended, never re-reported Final by MLB — the 07-17 rain batch) is dropped from the Upcoming list. Genuinely upcoming and recently-started-awaiting-finalize games are unaffected.
 - **Client-only, read-side; no functions/data/schema change; no backfill.** Verified against live data: pickGraded 42 (dates 07-18/19/20), excluded note = 19, Upcoming 30→15 (only the truly-stuck games removed; kept games all have first pitch within the last 24h awaiting the nightly finalizer). Record shown: opener 13/35, T-2h 14/26, revision 4 helped/2 hurt/14 unchanged. Deploy = git push to main (Vercel).
 
-
 ## 2026-07-24 — MLB study: bet-selection & forward-EV method sketched ahead of any staking (D-SITE-008 follow-up 5)
 User asked how betting on predictions would work — whether a bet is required on all games or only certain ones. Answer: **never all games; selectivity is the entire point.** Betting the full slate pays the ~4.5% vig on ~15 games/night against a ~50%-accurate-by-construction market — a guaranteed slow loss. The study's job is to find whether a **pre-defined condition** carves out a subset that beats the -110 breakeven (52.4%) **forward and out-of-sample**; a real edge in MLB totals, if any, is thin and rare (~0–4 games/night, some nights zero). The likeliest honest outcome — per the D-SITE-007 precedent — is that no filter clears the bar and the answer is **bet nothing**, which is a successful result.
 - **Written:** `planning/MLB_BET_SELECTION_SPEC.md` — the go/no-go **method**, fixed in advance so the evaluation is not backfit. Nothing built, nothing authorised, no bet implied. Key points: (1) **pre-registration** — a selection filter and its thresholds are frozen *before* being scored on the games it selects; a rule found by searching the data is backfit until it survives forward on unseen data. (2) **Accuracy is necessary but not sufficient** — you bet into a *price*, so a 53% pick at -120 still loses; the decision must be made on **realized EV at the actual price**, which requires logging per-pick `priceDecimal/priceAmerican/book` (already present in snapshots) and computing `pnlUnits`. (3) **Five go/no-go gates**, all required: accuracy > breakeven at real odds, EV positive after vig, sample large enough that the 95% CI lower bound clears breakeven (~250+ selected bets for a 55% edge), edge stable across a held-out split, and robust to worst-book pricing / missed closes. (4) **Fractional Kelly** staking only if all gates pass — never full Kelly, Martingale, or "due" reasoning.
@@ -2797,6 +2795,115 @@ Files and changed lines (new side):
 
 Verified: `npm run test:orbit` on Node 24.21.0, 206 tests, 204 pass, 0 fail, 2 todo (known v1 defects).
 `grep -rn PII src/app/apps/stea/orbit*` returns no lines.
+
+## 2026-12-19 — Orbit: credit correction event family (D-SITE-103)
+
+WS2a of `planning/ORBIT_COMMERCIAL_BUILD_SPEC.md`. Adds a `credit` family to `EVIDENCE_FAMILIES`:
+`DISPUTE_REFERRED`, `DISPUTE_RECEIVED`, `CORRECTION_APPROVED`, `CORRECTION_SUBMITTED`,
+`LENDER_RESPONDED`, `AGENCY_RECEIPT`, `AGENCY_OUTCOME`, `CUSTOMER_UPDATED`, `CASE_CLOSED`.
+
+The `DISPUTE_REFERRED` / `LENDER_RESPONDED` pair was added on David's correction (19 Dec). Under
+CP26/7, the 14-day duty is the lender's response to the agency's dispute referral (s159, paras
+3.76–3.77). It is not a deadline for the agency to confirm the correction. `DISPUTE_REFERRED` is declared
+on the agency's own chain (`disputeRef`, `lenderId`). `LENDER_RESPONDED` is declared on the lender's chain
+(`caseRef`, `disputeRef`, `agencyId`, `responseCode`: amended, no-change or information-requested).
+`DISPUTE_RECEIVED` gains the `agency-referral` channel and an optional `disputeRef`. As with the control and evaluation families, fields are typed and
+whitespace-free, so no free text can be stored. Unlike them, each credit type has its own allow-list, so
+an `AGENCY_RECEIPT` cannot carry an `itemRef`, `outcome` or `reasonCode`. A receipt is batch-scoped
+(`scope: 'batch'`) and never an item outcome. Credit fields are refused on control and evaluation events,
+and vice versa.
+
+References (`caseRef`, `itemRef`, `batchRef`, optional `recordRef`) are short uppercase identifiers.
+Everything else is an enum (`src/lib/orbit/eventTypes.js` `CREDIT_ENUMS`). `DISPUTE_REFERRED`, `AGENCY_RECEIPT`
+and `AGENCY_OUTCOME` require `agencyId === orgId`, because an agency declares on its own chain. `system`
+is not required for credit events. `recordRef` is an addition to the spec's table: it ties a chain
+event to the walkthrough record it represents (A61, B62, B71, B72, N12, B42).
+
+Tests: `__tests__/orbit/creditEvents.test.mjs` covers acceptance and refusal per type, free text, enums,
+receipt scope, referral and response shape, the own-chain rule and cross-family fields. Against the
+previous `eventTypes.js`, 17 of the first 26 failed. `eventTypes.test.mjs`'s type-count test now excludes the credit family and no longer sorts
+the exported family arrays in place.
+
+What the copy may claim: nothing new. This is schema only.
+
+## 2026-12-19 — Orbit: public, checkable credit-correction demo (D-SITE-104)
+
+WS2b–2e. The public walkthrough's records are now real chain v2 chains, one per fictional organisation
+(`demo-lender`, `demo-agency-a`, `demo-agency-b`), built per scenario. Each chain head is time-stamped by
+DigiCert and Sectigo, and a visitor can check the records in the browser or with openssl.
+
+- **Mapping** (`creditCase.js` `creditDemoEvents`). Agency B: `DISPUTE_REFERRED` R30 (30 Oct), then, per
+  scenario, `AGENCY_RECEIPT` (B62) and outcomes B71 and B72. Lender: `DISPUTE_RECEIVED` (agency referral,
+  30 Oct), `CORRECTION_APPROVED` (N12), `CORRECTION_SUBMITTED` to each agency (B42) and `LENDER_RESPONDED`
+  to R30 (05 Nov, amended). Agency A: `AGENCY_OUTCOME` applied (A61). P09 is the lender's internal account
+  history and has no event. No scenario
+  uses `CUSTOMER_UPDATED` or `CASE_CLOSED`, because the walkthrough ends before the customer call.
+- **Builder** (`scripts/orbit/build-credit-demo.mjs`, core in `creditDemo.mjs`). Dry run by default;
+  `--send` posts 30 imprints (15 chain heads, two TSAs). Uses a per-run random HMAC secret per org, passed to `onSecret` for
+  tests and never written. A new `anchor.mjs` `timestampImprint` sends one query to both TSAs and verifies
+  both replies with the existing `verifyReply` before keeping either. `anchorHead` and the private ledger
+  path are unchanged. For each TSA, the builder picks the single machine root that a plain
+  `openssl ts -verify` accepts, so `verify.sh` needs no ESS fallback. It stages everything, runs each
+  bundle's own `verify.sh`, and only then moves files into `public/orbit/demo/credit/`. It refuses to
+  overwrite without `--rebuild`, and the refusal makes no request. The proof-pack zip is written by a
+  dependency-free stored-zip writer (`zipStore.mjs`).
+- **`verify.sh`** reads the heads from `manifest.json`. It recomputes each imprint with
+  `openssl dgst -sha256`, runs `openssl ts -verify -digest` on both replies against `ca/`, and, with
+  Node 22 or later, runs `verify-chain.mjs`. That script recomputes every block's hash and link using
+  `canonical.js` copied verbatim at build time.
+- **Browser** (`canonical.js`, `verifyPublic.js`). The canonical form is split out with no Node imports.
+  `chainV2.js` and `anchors.js` import from it, with behaviour unchanged. `verifyPublicChain` uses
+  WebCrypto: per block, hash and link (each link is checked against the previous block's *recomputed*
+  hash), then whether the anchor's imprint matches the recomputed head. A block is `anchored` only if
+  the anchor matches and every block up to it passes; otherwise it is `failed`, or `after-last-anchor`
+  if it falls beyond the anchor and is intact. It does not check HMAC signatures or token signatures,
+  and the UI says so.
+- **Assessment** (`assessEvidence`). Per agency, the evidence status is `confirmed-by-agency`,
+  `receipt-only`, `missing`, `rejected` or `contradictory`, from the agency's own chain. Record integrity
+  is kept separate. **The 14-day clock** runs from the agency's `DISPUTE_REFERRED` to the lender's
+  `LENDER_RESPONDED` (or to the fixed case date 2026-11-12 if open), labelled "proposed in FCA CP26/7;
+  final rules pending (FCA update expected 2027)". **Agency outcome timing** is shown separately: days
+  from the lender's `CORRECTION_SUBMITTED` to the agency's outcome, with no deadline. This corrects the
+  spec's first wording, which ran the clock to agency outcomes (David, 19 Dec). It never reads the clock.
+  `caseReport` is unchanged.
+- **UI** (`CreditCase.js`, `CheckYourself.js`, `creditBundle.js`). The page loads the selected scenario's
+  static files and nothing else (no Firebase, no API). It shows per-agency status, integrity and the
+  response clock and outcome timing; an anchor card per organisation; a tamper control (predefined one-field edits, in memory,
+  reset restores); the proof pack; and the openssl one-liner. Status uses text plus a symbol, never colour
+  alone.
+- **Claims** (`claims.js`). `ANCHORED_CLAIM(orgId, blockIndex, genTime, tsas)` renders "Records up to
+  block N of chain <orgId> were time-stamped by DigiCert and Sectigo at <time>. You can check them
+  yourself with openssl ts -verify." `anchoredClaimFor` returns it only when `verifyPublicChain` reports
+  the anchor matches, using the later of the two token times. The blanket "never claims independent
+  verification" test is replaced by a scoped rule. Affirmative independence wording (independently
+  verifiable or checked, independent verification, time-stamp, anchor or audit) fails in any Orbit page
+  source. Negations ("verified by Orbit, not independently") pass. "time-stamped by" may appear only via
+  `ANCHORED_CLAIM`, except in the owner-only ledger page (D-SITE-063), whose copy is out of scope.
+
+**What the copy may now claim, scoped.** For the public demo bundles only: the records up to block N of
+each demo chain were time-stamped by DigiCert and Sectigo at the stated time, and anyone can check that
+with openssl. It may not claim that a declaration is true, that every action was reported, or anything
+about David's ledger or any customer data.
+
+**Tests.** `verifyPublic.test.mjs` covers Node/WebCrypto parity on chain v2 fixtures and every committed
+bundle, tamper, reset, after-anchor blocks, forged anchors and reordering. `creditDemoBuild.test.mjs`
+runs the whole build against two local test TSAs: file set, 28 requests, no secret written, `verify.sh`
+passing from the public layout and from the unzipped pack and failing on edits, idempotency, no partial
+write, and the loader. `credit.test.mjs` covers mapping, statuses, integrity-versus-status, the response
+clock (on time, open and late) and the outcome timing without a deadline, tamper, and public-route
+isolation. CI makes no network calls.
+
+**Browser check** (production build, headless Chrome, bundles from the local test TSAs, not committed):
+all five scenarios, tamper and reset; no console errors; no Firebase or API requests; no horizontal
+scroll at 390, 768, 1024 or 1440. The site-wide layout loads Google Analytics, held at denied consent
+by default.
+
+**WS3 parked** (David, 19 Dec): org-held signatures wait until a buyer asks for non-repudiation. The
+design notes stay in the spec. D-SITE-105 is not used for now. The bundles carry Orbit's HMAC (secret
+discarded) and the TSA anchors only.
+
+**Pending David.** This entry must record the date David ran `verify.sh` on the committed bundles, and
+its output summary.
 
 ## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
 

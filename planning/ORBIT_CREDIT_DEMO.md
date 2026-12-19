@@ -16,14 +16,26 @@ creates a local file if the user asks to download one.
    would chase each exception. Neither silence nor a batch receipt implies rejection.
 4. Select **Correction applied**. Both agencies now confirm C17. What the customer
    can see on a refreshed report remains unknown.
-5. Download the fictional JSON summary. Inspect the references and next action.
-   **Start over** restores the original five records without touching the database.
-6. Ask how many comparable cases they have per month and how long a second handler
+5. Point to each agency's status and record integrity. Then the response clock: Agency
+   B referred the dispute (R30) on 30 Oct and the lender responded on 05 Nov, day 6 of
+   the 14 days proposed in FCA CP26/7 for the lender's response. Say it is a proposal;
+   final rules are pending. Agency outcomes are timed from submission, with no deadline.
+6. **Check it yourself.** Each organisation's records are a hash-linked chain whose
+   last record was time-stamped by DigiCert and Sectigo. In **Change a record**, flip
+   Agency B's outcome. The block's hash fails, the next link fails and the anchor no
+   longer matches. Select **Reset**. Status and integrity are separate: an unchanged
+   record shows what was declared, not that it is true.
+7. Download the proof pack. `sh verify.sh` (OpenSSL 3) re-checks both time-stamps and
+   every hash without Orbit. Orbit's HMAC signatures used a discarded one-off secret
+   and are not part of the check.
+8. Download the fictional JSON summary. **Start over** restores the original records.
+   Ask how many comparable cases they have per month and how long a second handler
    spends finding each response. Use only fictional examples throughout.
 
-The timeline is a fixed exercise with deterministic rules. No bureau integration,
-customer record lookup, AI inference, signature verification, external timestamps
-or automatic decision occurs in this exercise. The contact link opens an email draft.
+The records and rules are fixed and fictional. No bureau integration, customer record
+lookup, AI inference or automatic decision occurs. The browser recomputes hashes, links
+and imprints; `verify.sh` checks the time-stamp signatures. The page reads only its own
+static files under `/orbit/demo/credit/`. The contact link opens an email draft.
 
 ## Shared sandbox only
 

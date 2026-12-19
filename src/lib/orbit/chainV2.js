@@ -19,39 +19,12 @@
 
 import crypto from 'crypto';
 import { validateEvidenceEvent } from './eventTypes.js';
+import { canonicalV2, pick, NOT_HASHED, GENESIS_HASH, BOOKKEEPING } from './canonical.js';
 
 export const CHAIN_VERSION = 2;
-export const GENESIS_HASH = '0'.repeat(64);
+export { GENESIS_HASH, canonicalV2 };
 const CHAIN_FIELDS = ['signingKeyId', 'previousEventHash', 'blockIndex', 'signature', 'eventHash'];
-const BOOKKEEPING = ['id', 'recordedAt']; // Firestore doc id and server write time: not part of the record
 const NOT_SIGNED = new Set(['signature', 'eventHash', 'previousEventHash', 'blockIndex', ...BOOKKEEPING]);
-const NOT_HASHED = new Set(['eventHash', ...BOOKKEEPING]);
-
-function isPlainObject(v) {
-  if (v === null || typeof v !== 'object') return false;
-  const proto = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-}
-
-/** Deterministic JSON: keys sorted at every depth. Throws on anything that isn't plain JSON. */
-export function canonicalV2(value) {
-  if (value === null || typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value);
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new Error('canonicalV2: non-finite number');
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) return `[${value.map(canonicalV2).join(',')}]`;
-  if (isPlainObject(value)) {
-    const keys = Object.keys(value).sort();
-    return `{${keys.map((k) => {
-      if (value[k] === undefined) throw new Error(`canonicalV2: undefined at ${k}`);
-      return `${JSON.stringify(k)}:${canonicalV2(value[k])}`;
-    }).join(',')}}`;
-  }
-  throw new Error(`canonicalV2: unsupported value (${typeof value})`);
-}
-
-const pick = (event, excluded) => Object.fromEntries(Object.entries(event).filter(([k]) => !excluded.has(k)));
 
 export function signEventV2(event, signingSecret) {
   return crypto.createHmac('sha256', signingSecret).update(canonicalV2(pick(event, NOT_SIGNED))).digest('hex');

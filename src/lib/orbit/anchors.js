@@ -12,7 +12,7 @@
  */
 
 import crypto from 'crypto';
-import { canonicalV2 } from './chainV2.js';
+import { anchorRecord } from './canonical.js';
 
 export const ANCHOR_COLLECTION = 'orbit_evidence_anchors';
 
@@ -23,7 +23,7 @@ export const ANCHOR_TSAS = [
 ];
 
 export function anchorImprint({ orgId, blockIndex, eventHash }) {
-  return crypto.createHash('sha256').update(canonicalV2({ orgId, blockIndex, eventHash })).digest('hex');
+  return crypto.createHash('sha256').update(anchorRecord({ orgId, blockIndex, eventHash })).digest('hex');
 }
 
 export const anchorDocId = (orgId, blockIndex) => `${orgId}__${String(blockIndex).padStart(8, '0')}`;

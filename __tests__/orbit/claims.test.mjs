@@ -135,12 +135,40 @@ test('PII statements say what is stored and where', () => {
   assert.match(read(README), /orbit_snapshots`[^\n]*fictional profile data/);
 });
 
-// Until an external anchor exists (D-SITE-048 follow-up), integrity is verified by Orbit only.
-// WS2 (D-SITE-104) replaces this with a rule scoped to ANCHORED_CLAIM.
+// D-SITE-104: the blanket "never claims independent verification" rule is replaced by a scoped one.
+// An affirmative claim that records can be checked without Orbit comes only from ANCHORED_CLAIM in
+// src/lib/orbit/claims.js, rendered only when verifyPublicChain reports the anchor matches.
+// Negations ("verified by Orbit, not independently") stay allowed.
+const AFFIRMATIVE_INDEPENDENCE = [
+  /(?<!not (yet )?)\bindependent(ly)?\s+(verif\w*|check\w*|integrity|audit\w*|time-?stamp\w*|anchor\w*|proof)/i,
+  /(?<!not (yet )?)\b(verifiable|verified|verify|checkable|checked|check)\s+independently/i,
+];
+// The owner-only ledger (D-SITE-063) states its own verified anchoring and is out of scope here.
+const LEDGER = 'src/app/apps/stea/orbit/evidence/EvidenceTimeline.js';
+
 for (const page of PAGES) {
-  test(`${page}: never claims independent verification`, () => {
+  test(`${page}: no affirmative independence claim outside ANCHORED_CLAIM`, () => {
     const src = read(page);
-    assert.doesNotMatch(src, /independent(ly)?\s+(verif\w*|integrity|audit\w*)/i);
-    assert.doesNotMatch(src, /(verifiable|verified|verify)\s+independently/i);
+    for (const re of AFFIRMATIVE_INDEPENDENCE) assert.doesNotMatch(src, re, `${page} matches ${re}`);
+    if (page !== LEDGER) assert.doesNotMatch(src, /time-stamped by/i, `${page}: anchoring wording must come from ANCHORED_CLAIM`);
   });
 }
+
+test('the scoped rule still catches raw claims, and allows negations', () => {
+  const hit = (s) => AFFIRMATIVE_INDEPENDENCE.some((re) => re.test(s));
+  assert.ok(hit('Every event is independently verifiable and can be verified independently'));
+  assert.ok(hit('independent verification by two authorities'));
+  assert.ok(!hit('The legacy check is verified by Orbit, not independently.'));
+  assert.ok(!hit('Integrity layer (verified by Orbit, not yet independently)'));
+});
+
+test('ANCHORED_CLAIM renders the scoped wording, and anchoredClaimFor renders it only on a matching anchor', async () => {
+  const { ANCHORED_CLAIM, anchoredClaimFor } = await import('../../src/lib/orbit/claims.js');
+  const text = ANCHORED_CLAIM('demo-agency-b', 3, '2026-12-19T14:02:31Z', ['DigiCert', 'Sectigo']);
+  assert.equal(text, 'Records up to block 3 of chain demo-agency-b were time-stamped by DigiCert and Sectigo at 14:02 UTC on 19 December 2026. You can check them yourself with openssl ts -verify.');
+  const anchor = { orgId: 'demo-agency-b', blockIndex: 3, tsas: { digicert: { vendor: 'DigiCert', genTime: '2026-12-19T14:02:30Z' }, sectigo: { vendor: 'Sectigo', genTime: '2026-12-19T14:02:31Z' } } };
+  assert.equal(anchoredClaimFor({ anchor: { matches: true } }, anchor), text, 'uses the later of the two times');
+  assert.equal(anchoredClaimFor({ anchor: { matches: false } }, anchor), null);
+  assert.equal(anchoredClaimFor(null, anchor), null);
+  assert.equal(anchoredClaimFor({ anchor: { matches: true } }, null), null);
+});

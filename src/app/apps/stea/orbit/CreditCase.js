@@ -1,9 +1,26 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { caseReport, scenarios } from '@/lib/orbit/creditCase';
+import { caseReport, scenarios, assessEvidence, applyTamper, RESPONSE_WINDOW } from '@/lib/orbit/creditCase';
+import { loadCreditBundle } from '@/lib/orbit/creditBundle';
+import { verifyPublicChain } from '@/lib/orbit/verifyPublic';
+import CheckYourself from './CheckYourself';
 import s from './orbit.module.css';
+
+const STATUS = {
+  'confirmed-by-agency': '✓ Confirmed by the agency',
+  'receipt-only': '○ Batch receipt only',
+  missing: '○ No record from the agency',
+  rejected: '✗ Rejected by the agency',
+  contradictory: '! Contradictory replies',
+};
+const INTEGRITY = {
+  anchored: 'unchanged since anchored',
+  'after-last-anchor': 'not yet anchored',
+  failed: 'fails the integrity check',
+};
+const shortDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 
 function download(report) {
   const href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
@@ -14,12 +31,65 @@ function download(report) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
-export default function CreditCase({ onSandbox }) {
+const RESPONSE = { amended: 'record amended', 'no-change': 'no change', 'information-requested': 'information requested' };
+
+function OutcomeTiming({ timing }) {
+  if (!timing) return <span>Correction not submitted</span>;
+  return <span>{timing.open
+    ? `No outcome yet · ${timing.elapsed} days since submission (as at ${shortDate(timing.to)})`
+    : `Outcome on ${shortDate(timing.to)} · ${timing.elapsed} ${timing.elapsed === 1 ? 'day' : 'days'} after submission`}</span>;
+}
+
+function ResponseClock({ response }) {
+  if (!response) return null;
+  const r = response;
+  return <div className={s.clock}>
+    <dt>Our response to Agency {r.referredBy}’s referral {r.disputeRef}</dt>
+    <dd>{r.open ? `○ No response yet · day ${r.elapsed} of ${RESPONSE_WINDOW.days}` : `✓ Responded on ${shortDate(r.to)} (${RESPONSE[r.responseCode]}) · day ${r.elapsed} of ${RESPONSE_WINDOW.days}`}{r.withinWindow ? '' : ' · past the 14 days'}</dd>
+    <dd className={s.meta}>Record: {INTEGRITY[r.integrity]}</dd>
+  </div>;
+}
+
+/** Loads the scenario's anchored records and keeps the browser check current, tampered or not. */
+function useEvidence(scenario) {
+  const [bundle, setBundle] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [tamperId, setTamperId] = useState(null);
+  const [check, setCheck] = useState(null);
+
+  useEffect(() => {
+    let live = true;
+    setBundle(null);
+    setCheck(null);
+    setTamperId(null);
+    setLoadError(null);
+    loadCreditBundle(scenario).then((b) => live && setBundle(b)).catch((e) => live && setLoadError(e.message));
+    return () => { live = false; };
+  }, [scenario]);
+
+  useEffect(() => {
+    if (!bundle) return undefined;
+    let live = true;
+    const chains = applyTamper(bundle.chains, tamperId);
+    (async () => {
+      const verifications = {};
+      for (const [orgId, events] of Object.entries(chains)) verifications[orgId] = await verifyPublicChain(events, bundle.anchors[orgId]);
+      if (live) setCheck({ chains, verifications, assessment: assessEvidence({ chains }, verifications) });
+    })();
+    return () => { live = false; };
+  }, [bundle, tamperId]);
+
+  return { bundle, loadError, tamperId, setTamperId, check };
+}
+
+export default function CreditCase({ onSandbox, children }) {
   const history = useRef(null);
   const assessment = useRef(null);
   const [scenario, setScenario] = useState('receipt');
   const [revealed, setRevealed] = useState(false);
   const report = caseReport(scenario);
+  const evidence = useEvidence(scenario);
+  const assessed = evidence.check?.assessment;
 
   return <div className={s.orbit}>
     <nav className={s.nav} aria-label="Orbit">
@@ -34,15 +104,15 @@ export default function CreditCase({ onSandbox }) {
         <a href="mailto:hello@arcturusdc.com?subject=Orbit%20credit%20file%20walkthrough">Request a walkthrough ↗</a>}
     </nav>
     <div className={s.wrap}>
-      <header className={s.intro}>
+      {children ?? <header className={s.intro}>
         <div>
           <p className={s.kicker}>Credit file review &nbsp; / &nbsp; Fictional case CF–017</p>
           <h1>Can we tell the customer <em>it’s fixed?</em></h1>
           <p>Orbit helps complaints teams trace a disputed payment across a lender and two credit reference agencies. Review the records, then decide what you can say on the next call.</p>
         </div>
         <blockquote>“I paid on time. You told me you’d corrected the missed payment. Why does it still show on one of my reports?”<footer>Customer call · November</footer></blockquote>
-      </header>
-      <section className={s.desk} aria-label="Interactive case review">
+      </header>}
+      <section className={s.desk} aria-label="Interactive case review" id="case">
         <div className={s.file} ref={history}>
           <div className={s.title}><h2>Case history</h2><span>{report.records.length} records</span></div>
           <ol>{report.records.map(record =>
@@ -67,16 +137,27 @@ export default function CreditCase({ onSandbox }) {
               <h3>Have both agencies applied correction C17?</h3>
               <p>Compare the references on each reply. What would you check before promising the customer an outcome?</p>
             </> : <>
-              <dl>{Object.entries(report.agencies).map(([agency, status]) =>
-                <div key={agency}><dt>Agency {agency}</dt><dd className={status === 'Applied' ? s.good : s.open}>{status}</dd></div>)}
+              <dl>{Object.entries(report.agencies).map(([agency, status]) => {
+                const a = assessed?.agencies[agency];
+                return <div key={agency} className={s.agency}>
+                  <dt>Agency {agency}</dt>
+                  <dd className={a ? (a.status === 'confirmed-by-agency' ? s.good : s.open) : (status === 'Applied' ? s.good : s.open)}>{a ? STATUS[a.status] : status}</dd>
+                  {a && <dd className={s.meta}>
+                    Record: {a.integrity ? INTEGRITY[a.integrity] : 'none to check'}<br/>
+                    <OutcomeTiming timing={a.outcomeTiming}/>
+                  </dd>}
+                </div>;
+              })}
                 <div><dt>Visible on both reports</dt><dd>{report.display}</dd></div>
+                {assessed && <ResponseClock response={assessed.response}/>}
               </dl>
+              {assessed?.response && <p className={s.note}>The {RESPONSE_WINDOW.days} days run from Agency {assessed.response.referredBy}’s referral on {shortDate(assessed.response.from)} to our response, {RESPONSE_WINDOW.label}. Agency outcomes have no deadline here; they are timed from our submission. Dates are fictional.</p>}
               <h3>Suggested reply</h3><p>“{report.reply}”</p>
               <h3>Next action</h3><p>{report.next}</p>
             </>}
           </div>
           <button className={s.action} onClick={() => {
-            if (revealed) return download(report);
+            if (revealed) return download({ ...report, evidence: assessed ?? null });
             setRevealed(true);
             requestAnimationFrame(() => assessment.current?.scrollIntoView());
           }}>
@@ -85,6 +166,8 @@ export default function CreditCase({ onSandbox }) {
           <p className={s.note}>Fictional records only. This exercise runs in your browser and has no connection to a lender or credit agency.</p>
         </div>
       </section>
+      <CheckYourself scenario={scenario} bundle={evidence.bundle} check={evidence.check}
+        tamperId={evidence.tamperId} onTamper={evidence.setTamperId} loadError={evidence.loadError}/>
     </div>
   </div>;
 }

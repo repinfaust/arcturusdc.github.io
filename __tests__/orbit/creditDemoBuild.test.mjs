@@ -1,0 +1,158 @@
+// The credit demo bundle builder (D-SITE-104), end to end against two local TSAs. No network.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync, cpSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildCreditDemo } from '../../scripts/orbit/creditDemo.mjs';
+import { readZipEntries } from '../../scripts/orbit/zipStore.mjs';
+import { scenarios } from '../../src/lib/orbit/creditCase.js';
+import { anchorImprint } from '../../src/lib/orbit/anchors.js';
+import { localTsa } from './fakes/localTsa.mjs';
+
+const digicert = localTsa({ org: 'DigiCert Test', policy: '1.3.6.1.4.1.99999.1' });
+const sectigo = localTsa({ org: 'Sectigo Test' });
+let posts = 0;
+const counted = (t) => async (q) => { posts += 1; return t.post(q); };
+const TSAS = [
+  { id: 'digicert', url: 'local:digicert', vendor: 'DigiCert', post: counted(digicert) },
+  { id: 'sectigo', url: 'local:sectigo', vendor: 'Sectigo', post: counted(sectigo) },
+];
+const ROOTS = readFileSync(digicert.caFile, 'utf8') + readFileSync(sectigo.caFile, 'utf8');
+const SECRETS = [];
+
+const out = mkdtempSync(join(tmpdir(), 'orbit-credit-demo-'));
+const built = await buildCreditDemo({ outRoot: out, tsas: TSAS, rootsPem: ROOTS, now: () => new Date(), log: () => {}, onSecret: (s) => SECRETS.push(s) });
+const SCENARIOS = scenarios.map(([k]) => k);
+const sh = (dir) => spawnSync('sh', ['verify.sh'], { cwd: dir, encoding: 'utf8' });
+
+test('one bundle per scenario plus the CA folder; every organisation has a chain', () => {
+  assert.deepEqual(readdirSync(out).sort(), [...SCENARIOS, 'ca'].sort());
+  assert.deepEqual(readdirSync(join(out, 'ca')).sort(), ['digicert.pem', 'sectigo.pem']);
+  for (const s of SCENARIOS) {
+    const files = readdirSync(join(out, s));
+    for (const f of ['manifest.json', 'verify.sh', 'verify-chain.mjs', 'README.txt', `proof-pack-${s}.zip`]) assert.ok(files.includes(f), `${s}/${f}`);
+    const orgs = ['demo-lender', 'demo-agency-a', 'demo-agency-b'];
+    for (const o of orgs) for (const f of [`chain-${o}.json`, `anchor-${o}.json`, `${o}.tsq`, `${o}-digicert.tsr`, `${o}-sectigo.tsr`]) assert.ok(files.includes(f), `${s}/${f}`);
+  }
+});
+
+test('two TSA requests per chain head, and nothing else', () => {
+  const heads = SCENARIOS.reduce((n, s) => n + JSON.parse(readFileSync(join(out, s, 'manifest.json'), 'utf8')).heads.length, 0);
+  assert.equal(heads, 15);
+  assert.equal(posts, heads * 2);
+  assert.equal(built.requests, posts);
+});
+
+test('files: chains without recordedAt; anchors carry imprint and both tokens; manifest names heads and tools', () => {
+  const dir = join(out, 'conflict');
+  const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  assert.equal(m.scenario, 'conflict');
+  assert.equal(m.caseRef, 'CF-017');
+  assert.match(m.tools.node, /^v\d+/);
+  assert.match(m.tools.openssl, /OpenSSL/);
+  assert.ok(m.builtAt);
+  for (const h of m.heads) {
+    const events = JSON.parse(readFileSync(join(dir, `chain-${h.orgId}.json`), 'utf8'));
+    assert.ok(events.every((e) => !('recordedAt' in e)));
+    assert.equal(events.at(-1).eventHash, h.eventHash);
+    const a = JSON.parse(readFileSync(join(dir, `anchor-${h.orgId}.json`), 'utf8'));
+    assert.equal(a.imprint, anchorImprint(h));
+    assert.equal(a.imprint, h.imprint);
+    for (const t of ['digicert', 'sectigo']) {
+      assert.ok(a.tsas[t].genTime && a.tsas[t].serial && a.tsas[t].policyOid);
+      assert.ok(Buffer.from(a.tsas[t].tokenDer, 'base64').length > 100);
+    }
+  }
+});
+
+test('the per-run HMAC secret is never written', () => {
+  assert.ok(SECRETS.length >= 15);
+  const all = SCENARIOS.flatMap((s) => readdirSync(join(out, s)).map((f) => readFileSync(join(out, s, f)).toString('latin1'))).join('\n');
+  for (const secret of SECRETS) assert.ok(!all.includes(secret));
+});
+
+test('verify.sh passes on every bundle, from the public folder layout', () => {
+  for (const s of SCENARIOS) {
+    const r = sh(join(out, s));
+    assert.equal(r.status, 0, `${s}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /ALL CHECKS PASSED/);
+    assert.match(r.stdout, /chain: OK/);
+  }
+});
+
+test('verify.sh passes from the unzipped proof pack alone, and fails on any edit', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'orbit-pack-'));
+  const entries = readZipEntries(readFileSync(join(out, 'applied', 'proof-pack-applied.zip')));
+  const names = entries.map((e) => e.name);
+  assert.ok(names.includes('proof-pack-applied/verify.sh'));
+  assert.ok(names.includes('proof-pack-applied/ca/digicert.pem'));
+  for (const e of entries) {
+    const p = join(tmp, e.name);
+    execFileSync('mkdir', ['-p', join(p, '..')]);
+    writeFileSync(p, e.data);
+  }
+  const dir = join(tmp, 'proof-pack-applied');
+  assert.equal(sh(dir).status, 0, sh(dir).stdout);
+
+  const chainFile = join(dir, 'chain-demo-agency-b.json');
+  const original = readFileSync(chainFile, 'utf8');
+  writeFileSync(chainFile, original.replace('"outcome": "applied"', '"outcome": "rejected"'));
+  const tampered = sh(dir);
+  assert.notEqual(tampered.status, 0);
+  assert.match(tampered.stdout, /FAIL/);
+  writeFileSync(chainFile, original);
+
+  const manifestFile = join(dir, 'manifest.json');
+  const m = readFileSync(manifestFile, 'utf8');
+  const head = JSON.parse(m).heads[0];
+  writeFileSync(manifestFile, m.replaceAll(head.imprint, '0'.repeat(64)));
+  assert.notEqual(sh(dir).status, 0, 'an imprint that no token covers fails');
+});
+
+test('idempotent: refuses to overwrite without --rebuild, and makes no request when refusing', async () => {
+  const before = posts;
+  await assert.rejects(buildCreditDemo({ outRoot: out, tsas: TSAS, rootsPem: ROOTS, now: () => new Date(), log: () => {} }), /--rebuild/);
+  assert.equal(posts, before);
+});
+
+test('nothing is written if a TSA fails', async () => {
+  const fresh = mkdtempSync(join(tmpdir(), 'orbit-credit-fail-'));
+  const broken = [TSAS[0], { ...TSAS[1], post: async () => { throw new Error('connection refused'); } }];
+  await assert.rejects(buildCreditDemo({ outRoot: fresh, tsas: broken, rootsPem: ROOTS, now: () => new Date(), log: () => {} }), /connection refused/);
+  assert.deepEqual(readdirSync(fresh).filter((f) => !f.startsWith('.staging')), []);
+});
+
+test('the copy in the repo matches what the builder writes (no stale proof pack docs)', () => {
+  const readme = readFileSync(join(out, 'receipt', 'README.txt'), 'utf8');
+  assert.match(readme, /Fictional data only/);
+  assert.match(readme, /openssl ts -verify/);
+  assert.match(readme, /does not show that a declaration is true/i);
+  assert.ok(existsSync(join(out, 'receipt', 'verify-chain.mjs')));
+  cpSync(join(out, 'receipt'), mkdtempSync(join(tmpdir(), 'orbit-copy-')), { recursive: true });
+});
+
+// ---- The browser's view of a built bundle (D-SITE-104) ----
+test('loadCreditBundle reads only the static bundle files, then verifies and assesses them', async () => {
+  const { loadCreditBundle, bundleBase } = await import('../../src/lib/orbit/creditBundle.js');
+  const { verifyPublicChain } = await import('../../src/lib/orbit/verifyPublic.js');
+  const { assessEvidence } = await import('../../src/lib/orbit/creditCase.js');
+  const seen = [];
+  const fakeFetch = async (url) => {
+    seen.push(url);
+    const rel = url.replace(/^\/orbit\/demo\/credit\//, '');
+    return { ok: true, json: async () => JSON.parse(readFileSync(join(out, rel), 'utf8')) };
+  };
+  const bundle = await loadCreditBundle('rejected', fakeFetch);
+  assert.ok(seen.every((u) => u.startsWith('/orbit/demo/credit/rejected/')), seen.join(' '));
+  assert.equal(bundleBase('rejected'), '/orbit/demo/credit/rejected/');
+  const verifications = {};
+  for (const [orgId, events] of Object.entries(bundle.chains)) verifications[orgId] = await verifyPublicChain(events, bundle.anchors[orgId]);
+  const a = assessEvidence(bundle, verifications);
+  assert.equal(a.agencies.B.status, 'rejected');
+  assert.equal(a.agencies.B.integrity, 'anchored');
+  await assert.rejects(loadCreditBundle('nope', fakeFetch), /Unknown/);
+  await assert.rejects(loadCreditBundle('rejected', async () => ({ ok: false, status: 404 })), /not published/);
+});

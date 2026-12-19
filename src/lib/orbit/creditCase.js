@@ -46,3 +46,149 @@ export function caseReport(scenario) {
   return { caseId: 'CF-017', synthetic: true, scenario: choice[1], records, agencies, display: 'Unknown',
     reply: 'We corrected our record. Agency A confirmed the change. ' + reply, next };
 }
+
+/* ==========================================================
+   Anchored demo chains (D-SITE-104)
+   Each fictional organisation declares its own events on its own chain. The walkthrough records
+   above map onto credit events (D-SITE-103); P09 is the lender's internal account history and
+   has no event. All dates are fixed. Nothing here reads the clock.
+   ========================================================== */
+
+export const DEMO_ORGS = { lender: 'demo-lender', A: 'demo-agency-a', B: 'demo-agency-b' };
+export const CASE_REF = 'CF-017';
+export const CASE_AS_OF = '2026-11-12'; // the customer call the walkthrough prepares for
+// The lender's response to an agency's dispute referral (CP26/7 paras 3.76-3.77). It is not a deadline
+// for the agency's own correction, which is timed from submission without a deadline.
+export const RESPONSE_WINDOW = { days: 14, label: 'proposed in FCA CP26/7; final rules pending (FCA update expected 2027)' };
+const DISPUTE_REF = 'R30';
+
+const ITEM = 'C17';
+const BATCH = 'B42';
+const MONTHS = { Nov: '11' };
+const isoDate = (d) => { const [day, mon] = d.split(' '); return `2026-${MONTHS[mon]}-${day.padStart(2, '0')}`; };
+const eventId = (orgId, n) => `ev_cf017_${orgId.replace(/-/g, '_')}_${String(n).padStart(2, '0')}`;
+
+function agencyEvent(record, n) {
+  const orgId = DEMO_ORGS[record.agency];
+  const common = { orgId, eventId: eventId(orgId, n), occurredAt: isoDate(record.date), chainVersion: 2, agencyId: orgId, batchRef: BATCH, recordRef: record.ref };
+  if (!record.outcome) return { eventType: 'AGENCY_RECEIPT', ...common, scope: 'batch' };
+  const outcome = record.outcome.toLowerCase();
+  return { eventType: 'AGENCY_OUTCOME', ...common, itemRef: ITEM, outcome, ...(outcome === 'rejected' ? { reasonCode: 'reference-mismatch' } : {}) };
+}
+
+/** The payloads each organisation declares in a scenario, in chain order. */
+export function creditDemoEvents(scenario) {
+  const choice = scenarios.find(([key]) => key === scenario);
+  if (!choice) throw new Error('Unknown case scenario');
+  const lender = DEMO_ORGS.lender;
+  const [, approval, submission, agencyA] = original;
+  const base = (n, occurredAt) => ({ orgId: lender, eventId: eventId(lender, n), occurredAt, chainVersion: 2, caseRef: CASE_REF });
+  const B = DEMO_ORGS.B;
+  // The customer disputed the entry with Agency B, which referred it to the lender on 30 Oct.
+  const referral = { eventType: 'DISPUTE_REFERRED', orgId: B, eventId: eventId(B, 1), occurredAt: '2026-10-30', chainVersion: 2, agencyId: B, disputeRef: DISPUTE_REF, lenderId: lender };
+  const payloads = {
+    [lender]: [
+      { eventType: 'DISPUTE_RECEIVED', ...base(1, '2026-10-30'), channel: 'agency-referral', disputeRef: DISPUTE_REF },
+      { eventType: 'CORRECTION_APPROVED', ...base(2, isoDate(approval.date)), itemRef: ITEM, reviewerRole: 'complaints-handler', recordRef: approval.ref },
+      ...['A', 'B'].map((agency, i) => ({ eventType: 'CORRECTION_SUBMITTED', ...base(3 + i, isoDate(submission.date)), itemRef: ITEM, batchRef: BATCH, agencyId: DEMO_ORGS[agency], recordRef: submission.ref })),
+      { eventType: 'LENDER_RESPONDED', ...base(5, isoDate(submission.date)), disputeRef: DISPUTE_REF, agencyId: B, responseCode: 'amended' },
+    ],
+    [DEMO_ORGS.A]: [agencyEvent(agencyA, 1)],
+    [B]: [referral, ...choice[2].map((r, i) => agencyEvent(r, i + 2))],
+  };
+  return { scenario, caseRef: CASE_REF, orgs: DEMO_ORGS, payloads };
+}
+
+const DAY_MS = 86_400_000;
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+
+function worstIntegrity(list) {
+  if (!list.length) return null;
+  if (list.includes('failed')) return 'failed';
+  if (list.includes('after-last-anchor')) return 'after-last-anchor';
+  return 'anchored';
+}
+
+/**
+ * Per-agency evidence status and record integrity, kept apart: integrity says a record is
+ * unchanged since it was anchored, never that it is true. `verifications` maps orgId to
+ * verifyPublicChain's result for that org's chain as given (tampered or not).
+ */
+export function assessEvidence({ chains }, verifications) {
+  const blockOf = (orgId, e) => verifications[orgId]?.blocks.find((b) => b.blockIndex === e.blockIndex)?.integrity ?? 'failed';
+  const lender = DEMO_ORGS.lender;
+  const lenderEvents = chains[lender] ?? [];
+
+  // CP26/7 clock: the referring agency's DISPUTE_REFERRED to the lender's LENDER_RESPONDED.
+  let response = null;
+  for (const agency of ['A', 'B']) {
+    const orgId = DEMO_ORGS[agency];
+    const referral = (chains[orgId] ?? []).find((e) => e.eventType === 'DISPUTE_REFERRED' && e.agencyId === orgId && e.lenderId === lender);
+    if (!referral) continue;
+    const reply = lenderEvents.find((e) => e.eventType === 'LENDER_RESPONDED' && e.disputeRef === referral.disputeRef && e.agencyId === orgId);
+    const to = reply ? reply.occurredAt : CASE_AS_OF;
+    const elapsed = daysBetween(referral.occurredAt, to);
+    response = {
+      referredBy: agency, disputeRef: referral.disputeRef, from: referral.occurredAt, to, elapsed, open: !reply,
+      withinWindow: elapsed <= RESPONSE_WINDOW.days, responseCode: reply?.responseCode ?? null,
+      integrity: worstIntegrity([blockOf(orgId, referral), ...(reply ? [blockOf(lender, reply)] : [])]),
+    };
+  }
+
+  const agencies = {};
+  for (const agency of ['A', 'B']) {
+    const orgId = DEMO_ORGS[agency];
+    const own = (chains[orgId] ?? []).filter((e) => e.orgId === orgId && e.agencyId === orgId);
+    const outcomes = own.filter((e) => e.eventType === 'AGENCY_OUTCOME' && e.itemRef === ITEM)
+      .map((e) => ({ outcome: e.outcome, reasonCode: e.reasonCode ?? null, occurredAt: e.occurredAt, recordRef: e.recordRef ?? null, blockIndex: e.blockIndex, integrity: blockOf(orgId, e) }));
+    const receiptEvent = own.find((e) => e.eventType === 'AGENCY_RECEIPT' && e.batchRef === BATCH && e.scope === 'batch');
+    const receipt = receiptEvent ? { occurredAt: receiptEvent.occurredAt, recordRef: receiptEvent.recordRef ?? null, blockIndex: receiptEvent.blockIndex, integrity: blockOf(orgId, receiptEvent) } : null;
+    const distinct = new Set(outcomes.map((o) => o.outcome));
+    const status = distinct.size > 1 ? 'contradictory'
+      : distinct.has('rejected') ? 'rejected'
+        : distinct.has('applied') ? 'confirmed-by-agency'
+          : receipt ? 'receipt-only' : 'missing';
+    const submission = lenderEvents.find((e) => e.eventType === 'CORRECTION_SUBMITTED' && e.itemRef === ITEM && e.agencyId === orgId);
+    const to = outcomes.length ? outcomes.map((o) => o.occurredAt).sort().at(-1) : CASE_AS_OF;
+    agencies[agency] = {
+      orgId,
+      status,
+      integrity: worstIntegrity([...outcomes.map((o) => o.integrity), ...(receipt ? [receipt.integrity] : [])]),
+      outcomes,
+      receipt,
+      submitted: !!submission,
+      outcomeTiming: submission ? { from: submission.occurredAt, to, elapsed: daysBetween(submission.occurredAt, to), open: outcomes.length === 0 } : null,
+    };
+  }
+  return { caseRef: CASE_REF, asOf: CASE_AS_OF, window: RESPONSE_WINDOW, response, agencies };
+}
+
+/* Tamper exercise (D-SITE-104): predefined one-field edits, made in memory on a copy. */
+const EDITS = {
+  AGENCY_OUTCOME: (e) => ({ field: 'outcome', to: e.outcome === 'applied' ? 'rejected' : 'applied' }),
+  AGENCY_RECEIPT: () => ({ field: 'batchRef', to: 'B43' }),
+  CORRECTION_SUBMITTED: () => ({ field: 'itemRef', to: 'C18' }),
+  CORRECTION_APPROVED: () => ({ field: 'reviewerRole', to: 'team-lead' }),
+  DISPUTE_RECEIVED: () => ({ field: 'channel', to: 'phone' }),
+  DISPUTE_REFERRED: () => ({ field: 'occurredAt', to: '2026-10-20' }),
+  LENDER_RESPONDED: () => ({ field: 'occurredAt', to: '2026-11-20' }),
+};
+
+export function tamperTargets(chains) {
+  const targets = [];
+  for (const [orgId, events] of Object.entries(chains)) {
+    for (const e of events) {
+      const edit = EDITS[e.eventType]?.(e);
+      if (!edit) continue;
+      targets.push({ id: `${orgId}#${e.blockIndex}`, orgId, blockIndex: e.blockIndex, eventType: e.eventType, recordRef: e.recordRef ?? null, field: edit.field, from: e[edit.field], to: edit.to });
+    }
+  }
+  return targets;
+}
+
+export function applyTamper(chains, targetId) {
+  if (!targetId) return chains;
+  const t = tamperTargets(chains).find((x) => x.id === targetId);
+  if (!t) throw new Error('Unknown tamper target');
+  return { ...chains, [t.orgId]: chains[t.orgId].map((e) => (e.blockIndex === t.blockIndex ? { ...e, [t.field]: t.to } : e)) };
+}

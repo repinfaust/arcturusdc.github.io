@@ -219,3 +219,80 @@ export async function anchorHead(db, { orgId, tsas, now = () => new Date(), serv
   });
   return { status: 'anchored', ...record, imprint, tokens: Object.fromEntries(Object.entries(tokens).map(([k, v]) => [k, v.genTime])) };
 }
+
+/* ==========================================================
+   Public demo bundles (D-SITE-104). Same checks as anchorHead, without a database: one query
+   per imprint, sent to every TSA, every reply verified before anything is kept.
+   ========================================================== */
+
+export async function timestampImprint({ imprint, tsas, now = () => new Date() }) {
+  const queryDer = makeQuery(imprint);
+  const tokens = {};
+  const failures = [];
+  for (const tsa of tsas) {
+    try {
+      const replyDer = Buffer.from(await tsa.post(queryDer));
+      const v = verifyReply({ queryDer, replyDer, caFile: tsa.caFile, vendor: tsa.vendor, now: now() });
+      if (!v.ok) throw new Error(v.error);
+      tokens[tsa.id] = { url: tsa.url, vendor: tsa.vendor, genTime: v.genTime, serial: v.serial, policy: v.policy, replyDer };
+    } catch (e) {
+      failures.push(`${tsa.id}: ${e.message}`);
+    }
+  }
+  if (failures.length) throw new Error(`time-stamp refused, nothing kept: ${failures.join('; ')}`);
+  return { queryDer, tokens };
+}
+
+export function tokenDerFromReply(replyDer) {
+  return inTemp((dir) => {
+    writeFileSync(join(dir, 'r.tsr'), replyDer);
+    ossl(dir, 'ts', '-reply', '-in', 'r.tsr', '-token_out', '-out', 't.der');
+    return readFileSync(join(dir, 't.der'));
+  });
+}
+
+/** The plain check verify.sh runs: no fallback, only the given CA file. */
+export function verifyTokenPlain({ imprint, replyDer, caFile }) {
+  return inTemp((dir) => {
+    writeFileSync(join(dir, 'r.tsr'), replyDer);
+    try {
+      ossl(dir, 'ts', '-verify', '-digest', imprint, '-in', 'r.tsr', '-CAfile', caFile);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: opensslError(e) };
+    }
+  });
+}
+
+/**
+ * The self-signed root, from `rootsPem`, that a plain `openssl ts -verify` accepts for this
+ * token. Only roots that issued a certificate the token carries are tried.
+ */
+export function rootForToken({ imprint, replyDer, rootsPem }) {
+  const tokenCerts = inTemp((dir) => {
+    writeFileSync(join(dir, 'r.tsr'), replyDer);
+    ossl(dir, 'ts', '-reply', '-in', 'r.tsr', '-token_out', '-out', 't.der');
+    return (ossl(dir, 'pkcs7', '-inform', 'DER', '-in', 't.der', '-print_certs').match(PEM_BLOCK) || []).map((p) => new X509Certificate(p));
+  });
+  const issuers = new Set(tokenCerts.map((c) => c.issuer));
+  const candidates = (rootsPem.match(PEM_BLOCK) || []).filter((pem) => {
+    try {
+      const c = new X509Certificate(pem);
+      return c.subject === c.issuer && issuers.has(c.subject);
+    } catch {
+      return false;
+    }
+  });
+  for (const pem of candidates) {
+    const ok = inTemp((dir) => {
+      writeFileSync(join(dir, 'root.pem'), `${pem}\n`);
+      return verifyTokenPlain({ imprint, replyDer, caFile: join(dir, 'root.pem') }).ok;
+    });
+    if (ok) return `${pem}\n`;
+  }
+  throw new Error(`no single trusted root verifies this token plainly (tried ${candidates.length})`);
+}
+
+export function opensslVersion() {
+  return inTemp((dir) => ossl(dir, 'version').trim());
+}

@@ -3317,7 +3317,7 @@ function SecurityArchitecture() {
         <p className="text-sm text-neutral-700 mb-4">
           This is the design of chain v2. It is not yet live and verified on stored events. Tamper-evidence,
           once live, is verified by Orbit, not independently: Orbit holds the signing secret, and an
-          independent timestamp of the chain head is planned.
+          external time-stamp of the chain head is planned for this prototype.
         </p>
         <div className="bg-neutral-50 rounded-lg p-4 space-y-3">
           <h3 className="font-semibold text-neutral-900">Algorithm</h3>
