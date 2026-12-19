@@ -212,3 +212,92 @@ test('repack rewrites the scripts, manifest file hashes and zip with no request,
     assert.equal(sh(join(dir, s)).status, 0);
   }
 });
+
+// ---- verify.sh never reports a pass unless the record check ran and passed (David, 19 Dec) ----
+// Runs the real script with a PATH that holds only the tools it needs, so Node is genuinely absent
+// or genuinely old. OPENSSL is passed as an absolute path.
+const which = (bin) => execFileSync('sh', ['-c', `command -v ${bin}`], { encoding: 'utf8' }).trim();
+function pathWith(nodeBin) {
+  const bin = mkdtempSync(join(tmpdir(), 'orbit-path-'));
+  for (const tool of ['grep', 'sed', 'cut', 'tr', 'tail', 'dirname', 'cat']) execFileSync('ln', ['-s', which(tool), join(bin, tool)]);
+  if (nodeBin) execFileSync('ln', ['-s', nodeBin, join(bin, 'node')]);
+  return bin;
+}
+const OPENSSL_BIN = which('openssl');
+const run = (dir, path) => spawnSync(which('sh'), ['verify.sh'], { cwd: dir, encoding: 'utf8', env: { PATH: path, OPENSSL: OPENSSL_BIN } });
+const firstLine = (r) => r.stdout.trim().split('\n')[0];
+function tamperedCopy() {
+  const tmp = mkdtempSync(join(tmpdir(), 'orbit-tamper-'));
+  cpSync(join(out, 'applied'), join(tmp, 'applied'), { recursive: true });
+  cpSync(join(out, 'ca'), join(tmp, 'ca'), { recursive: true });
+  const f = join(tmp, 'applied', 'chain-demo-agency-b.json');
+  writeFileSync(f, readFileSync(f, 'utf8').replace('"outcome": "applied"', '"outcome": "rejected"'));
+  return join(tmp, 'applied');
+}
+
+test('clean bundle with Node 22+: PASSED, exit 0', () => {
+  const r = run(join(out, 'applied'), pathWith(process.execPath));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(firstLine(r), 'RESULT: ALL CHECKS PASSED');
+});
+
+test('no Node: INCOMPLETE, exit 2, never ALL CHECKS PASSED, even for a tampered record', () => {
+  for (const dir of [join(out, 'applied'), tamperedCopy()]) {
+    const r = run(dir, pathWith(null));
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.equal(firstLine(r), 'RESULT: INCOMPLETE: time-stamps verified, records NOT checked');
+    assert.doesNotMatch(r.stdout, /ALL CHECKS PASSED/);
+    assert.match(r.stdout, /Node 22 or later/);
+  }
+});
+
+const NODE18 = (() => {
+  try {
+    const v = readdirSync(join(process.env.HOME, '.nvm/versions/node')).find((d) => d.startsWith('v18.'));
+    return v ? join(process.env.HOME, '.nvm/versions/node', v, 'bin/node') : null;
+  } catch { return null; }
+})();
+test('Node below 22: INCOMPLETE, exit 2, version checked explicitly (no syntax error)', { skip: NODE18 ? false : 'no Node 18 installed' }, () => {
+  const r = run(join(out, 'applied'), pathWith(NODE18));
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.equal(firstLine(r), 'RESULT: INCOMPLETE: time-stamps verified, records NOT checked');
+  assert.match(r.stdout, /Node 18\.\d+\.\d+ found; Node 22 or later/);
+  assert.doesNotMatch(r.stdout + r.stderr, /SyntaxError/);
+});
+
+test('tampered record with Node 22+: CHECKS FAILED, exit 1', () => {
+  const r = run(tamperedCopy(), pathWith(process.execPath));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(firstLine(r), 'RESULT: CHECKS FAILED');
+});
+
+test('README states the requirements first and points to the in-browser record check', () => {
+  const readme = readFileSync(join(out, 'applied', 'README.txt'), 'utf8');
+  const head = readme.split('\n').slice(0, 12).join('\n');
+  assert.match(head, /REQUIREMENTS/);
+  assert.match(head, /OpenSSL 3[^\n]*time-stamps/);
+  assert.match(head, /Node 22 or later[^\n]*record/);
+  assert.match(head, /INCOMPLETE/);
+  assert.match(readme, /https:\/\/www\.arcturusdc\.com\/apps\/stea\/orbit/);
+  assert.doesNotMatch(readme, /Node 18|Node 22 or later is installed, recomputes/);
+});
+
+test('every proof pack is self-contained: ca/ inside, no ../ or absolute entry names, passes alone', () => {
+  for (const s of SCENARIOS) {
+    const entries = readZipEntries(readFileSync(join(out, s, `proof-pack-${s}.zip`)));
+    for (const e of entries) {
+      assert.ok(e.name.startsWith(`proof-pack-${s}/`), e.name);
+      assert.ok(!e.name.split('/').includes('..') && !e.name.startsWith('/'), e.name);
+    }
+    for (const f of ['ca/digicert.pem', 'ca/sectigo.pem', 'verify.sh', 'verify-chain.mjs', 'README.txt', 'manifest.json']) {
+      assert.ok(entries.some((e) => e.name === `proof-pack-${s}/${f}`), `${s}: ${f}`);
+    }
+    const tmp = mkdtempSync(join(tmpdir(), 'orbit-alone-'));
+    for (const e of entries) {
+      execFileSync('mkdir', ['-p', join(tmp, e.name, '..')]);
+      writeFileSync(join(tmp, e.name), e.data);
+    }
+    const r = run(join(tmp, `proof-pack-${s}`), pathWith(process.execPath));
+    assert.equal(r.status, 0, `${s}: ${r.stdout}`);
+  }
+});

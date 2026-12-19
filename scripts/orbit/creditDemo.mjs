@@ -34,16 +34,20 @@ function manifestText(manifest) {
 
 export const VERIFY_SH = `#!/bin/sh
 # Orbit demo proof pack. Fictional data only.
+# Requirements: OpenSSL 3 for the time-stamps; Node 22 or later for the records themselves.
 # Prints the overall result first, then each check:
 #   1. the imprint, recomputed with openssl from each head's orgId, blockIndex and eventHash in manifest.json;
 #   2. both time-stamp tokens, with openssl ts -verify against the CA files in ca/;
-#   3. with Node 22 or later, every block's hash and link (verify-chain.mjs).
-# Needs OpenSSL 3 (macOS: brew install openssl@3, then OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh).
+#   3. every block's hash and link (verify-chain.mjs, Node 22 or later).
+# Exit 0: all checks passed. Exit 1: a check failed. Exit 2: INCOMPLETE, the time-stamps were checked
+# but the records were not (no Node 22+), so an edited record would not be caught.
+# macOS: brew install openssl@3, then OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh
 set -u
 cd "$(dirname "$0")"
 OPENSSL="\${OPENSSL:-openssl}"
 if [ -d ca ]; then CA=ca; else CA=../ca; fi
 fail=0
+incomplete=0
 report=""
 say() { report="$report$1
 "; }
@@ -70,21 +74,38 @@ for head in $heads; do
   done
 done
 say "(the token lines check the hash recorded in manifest.json; the chain lines check the records behind it)"
-if command -v node >/dev/null 2>&1; then
-  if chain=$(node verify-chain.mjs 2>&1); then say "$chain"; else say "$chain"; fail=1; fi
+if ! command -v node >/dev/null 2>&1; then
+  say "NOT CHECKED records: Node not found. Install Node 22 or later to check every record's hash and link."
+  incomplete=1
 else
-  say "SKIP chain: Node not found; block hashes and links not recomputed"
+  node_version=$(node -e 'process.stdout.write(process.versions.node)' 2>/dev/null || echo unknown)
+  node_major=$(printf '%s' "$node_version" | cut -d. -f1)
+  case "$node_major" in ''|*[!0-9]*) node_major=0 ;; esac
+  if [ "$node_major" -lt 22 ]; then
+    say "NOT CHECKED records: Node $node_version found; Node 22 or later is needed to check every record's hash and link."
+    incomplete=1
+  elif chain=$(node verify-chain.mjs 2>&1); then
+    say "$chain"
+  else
+    say "$chain"; fail=1
+  fi
 fi
-if [ "$fail" -eq 0 ]; then echo "RESULT: ALL CHECKS PASSED"; else echo "RESULT: CHECKS FAILED"; fi
+if [ "$fail" -ne 0 ]; then
+  echo "RESULT: CHECKS FAILED"; status=1
+elif [ "$incomplete" -ne 0 ]; then
+  echo "RESULT: INCOMPLETE: time-stamps verified, records NOT checked"; status=2
+else
+  echo "RESULT: ALL CHECKS PASSED"; status=0
+fi
 printf '%s' "$report"
-exit $fail
+exit $status
 `;
 
 /** Standalone chain check; canonicalisation is copied verbatim from src/lib/orbit/canonical.js. */
 export function verifyChainScript() {
   const canonical = readFileSync(CANONICAL_SRC, 'utf8').replace(/^export /gm, '');
   return `// Orbit demo proof pack: recompute every block's SHA-256 hash and link, and each anchor imprint.
-// Needs Node 22 or later; no other dependency. Does not check HMAC signatures (the demo secret
+// Needs Node 22 or later (verify.sh checks the version first); no other dependency. Does not check HMAC signatures (the demo secret
 // was discarded) or the time-stamp tokens (verify.sh does that with openssl).
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -117,12 +138,20 @@ function readmeText(scenario, label) {
   return `Orbit proof pack: credit file correction, scenario "${label}" (${scenario})
 Fictional data only. Every organisation, reference and date is invented.
 
+REQUIREMENTS
+  OpenSSL 3            checks the time-stamps.
+  Node 22 or later     checks the records themselves: every record's hash and link.
+Without Node 22+, verify.sh reports INCOMPLETE and exits 2: the time-stamps are checked, but an
+edited record would not be caught. You can check the records in your browser instead, in "Check it
+yourself" at https://www.arcturusdc.com/apps/stea/orbit
+(macOS: brew install openssl@3, then OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh)
+
 WHAT THIS IS
 Case ${CASE_REF}: a lender corrected a disputed missed payment and sent correction C17 to two
 credit reference agencies. Each fictional organisation has its own chain of records:
   chain-demo-lender.json      what the lender declared
   chain-demo-agency-a.json    what Agency A declared
-  chain-demo-agency-b.json    what Agency B declared (absent if Agency B never replied)
+  chain-demo-agency-b.json    what Agency B declared
 Each record's SHA-256 hash covers its contents and the previous record's hash. The last record
 of each chain was time-stamped by DigiCert and by Sectigo (RFC 3161). Each authority signed
 "this imprint existed at this time", where the imprint is the SHA-256 of
@@ -130,10 +159,9 @@ of each chain was time-stamped by DigiCert and by Sectigo (RFC 3161). Each autho
 
 CHECK IT YOURSELF
   sh verify.sh
-needs OpenSSL 3 (on macOS: brew install openssl@3, then
-  OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh).
-It recomputes each imprint, runs openssl ts -verify on both time-stamp replies against the CA
-files in ca/, and, if Node 22 or later is installed, recomputes every record's hash and link.
+The first line is the result: ALL CHECKS PASSED (exit 0), CHECKS FAILED (exit 1) or INCOMPLETE
+(exit 2). It recomputes each imprint, runs openssl ts -verify on both time-stamp tokens against the
+CA files in ca/, and recomputes every record's hash and link.
 For one head by hand:
   openssl ts -verify -digest <imprint from manifest.json> -in demo-lender-digicert.tsr -CAfile ca/digicert.pem
 Edit any record and run it again: the check fails.

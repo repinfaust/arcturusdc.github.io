@@ -3011,6 +3011,35 @@ check the records behind that hash. The committed bundles were repacked with
 what David verified, as `git diff` confirms. Each repacked bundle's `verify.sh` passed. David's
 recorded run used the previous wording.
 
+**Post-repack verification (David, 19 Dec 2026).** On his Mac with Homebrew openssl@3, on files
+extracted with `git archive` from `claude/orbit-ws5-crypto`: RESULT: ALL CHECKS PASSED for all five
+scenarios. `proof-pack-applied.zip`, unzipped to a clean folder, was self-contained (`ca/` included, no
+`../` paths) and passed on its own.
+
+**Defect found by David, fixed: a pass without the record check.** Without Node, `verify.sh` printed
+"SKIP chain" yet still ended ALL CHECKS PASSED with exit 0, so an edited record passed. Only
+`verify-chain.mjs` catches content edits, and David's negative check failed on exactly that step. Now:
+- `verify.sh` checks the Node version explicitly (`node -e process.versions.node`), so an old Node never
+  reaches a syntax error. Without Node 22 or later it prints
+  `RESULT: INCOMPLETE: time-stamps verified, records NOT checked` first and exits **2**.
+  `ALL CHECKS PASSED` (exit 0) appears only when the record check ran and passed. Any failed check gives
+  `RESULT: CHECKS FAILED` (exit 1), and that takes precedence over INCOMPLETE.
+- The README puts the requirements at the top: OpenSSL 3 for the time-stamps, Node 22 or later for the
+  records. Without Node it points to the in-browser record check on the Orbit page. The page's proof-pack
+  text names both requirements.
+- Tests (`creditDemoBuild.test.mjs`) run the real script with a PATH that holds only the tools it needs,
+  so Node is truly absent, or truly old (the installed Node 18.20.8). They cover: clean bundle with Node
+  22+ passes (exit 0); no Node gives INCOMPLETE (exit 2), even for a tampered record; old Node gives
+  INCOMPLETE (exit 2) with no syntax error; a tampered record with Node fails (exit 1); README
+  requirements; every zip self-contained (`ca/` inside, no `../` or absolute entry names, passes alone).
+  The no-Node, old-Node and README tests failed before the fix.
+- Bundles repacked with `--repack` (no request). Only `verify.sh`, `verify-chain.mjs`, `README.txt`, their
+  hashes in `manifest.json` and the zips changed. Every chain, anchor, query and token is unchanged.
+- My check on the repacked bundles (Homebrew openssl, restricted PATH): Node 24 gave ALL CHECKS PASSED,
+  exit 0, for all five; no Node gave INCOMPLETE, exit 2, for all five; Node 18 gave INCOMPLETE, exit 2,
+  for all five. A tampered `applied` with Node 24 gave CHECKS FAILED, exit 1; with no Node, INCOMPLETE,
+  exit 2. David will re-verify, including one run with Node hidden from PATH.
+
 ## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
 
 David's decision (19 Dec). A real agency's name had no place in a demo shown to lenders and agencies.

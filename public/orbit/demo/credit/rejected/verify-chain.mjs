@@ -1,5 +1,5 @@
 // Orbit demo proof pack: recompute every block's SHA-256 hash and link, and each anchor imprint.
-// Needs Node 22 or later; no other dependency. Does not check HMAC signatures (the demo secret
+// Needs Node 22 or later (verify.sh checks the version first); no other dependency. Does not check HMAC signatures (the demo secret
 // was discarded) or the time-stamp tokens (verify.sh does that with openssl).
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
