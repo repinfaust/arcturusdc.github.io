@@ -2914,6 +2914,51 @@ called once. A second run needs David's approval.
 **Pending David.** Approval for the second run. This entry must then record the date David ran `verify.sh`
 on the committed bundles, and its output summary.
 
+## 2026-12-19 — Orbit: landing page leads with reconciliation (D-SITE-106)
+
+WS4 of `planning/ORBIT_COMMERCIAL_BUILD_SPEC.md`, with David's amendment (19 Dec): lead with
+reconciliation and the customer-reply outcome. "Check it yourself" sits below the case as supporting
+evidence, not a hero claim.
+
+- **Hero.** Headline "Corrected isn't confirmed." (David's pick). The subline drops the spec's "a record
+  nobody, including us, can quietly rewrite", which would make the hero an integrity claim. It reads:
+  "Orbit reconciles each credit file correction with every agency's reply, item by item, so your team
+  knows what it can tell the customer today." Primary CTA: "Arrange a 15-minute walkthrough" (mailto);
+  secondary: "Try the case". A test keeps integrity terms out of the hero.
+- **Order.** Case (CreditCase) → Check it yourself (labelled "Supporting evidence for the case above") →
+  What Orbit shows and what it doesn't (four lines) → Who it's for (credit reporting; complaints and
+  customer operations; risk and compliance) → How an engagement works (fixed-price operational evidence
+  review, fictional cases, no integration, no customer data, no prices) → Regulatory context → Other
+  prototypes (collapsed) → Contact.
+- **Regulatory copy.** CP26/7 proposes that when an agency refers a disputed entry, the lender investigates
+  and replies within 14 days, and corrects inaccurate information at every agency it supplied. Framed as
+  proposals, with next steps expected in 2027. Links the FCA consultation page and shows "Regulatory
+  information checked: 19 December 2026". The FCA page and the proposed CONC 6.9 / MCOB 16.6 wording were
+  re-checked on 19 Dec. No claim that the FOS or FCA accepts Orbit's evidence.
+- **Other prototypes.** Charity consent review (illustrative simulation); AI documentation (sign-in
+  required, Annex IV draft only, not checked against the Annex); shared sandbox (sign-in required). KYC
+  and GrapheneOS are not mentioned (parked). The old "About Orbit" panel, with its KYC line, is removed.
+- **Brand.** Warm off-white `#f7f6f3`, site orange `#F0452F` only for borders, and `#b8321f` for orange
+  text (5.5:1 on the background; the bright orange is 3.5:1 and fails AA for text). Status always pairs
+  text with a symbol. No dark mode. Reduced motion respected.
+- **`/orbit`** is a permanent redirect to `/apps/stea/orbit`, exact path only, so `/orbit/demo/*` keeps
+  serving the bundles. Nothing else used `/orbit`. Canonical URL and Open Graph metadata added.
+- **Analytics.** The site already has consent-gated GA4 (`src/app/layout.js` defaults
+  `analytics_storage` to denied). Events go through `src/lib/analytics.js` `trackClick` with
+  `component_name: 'orbit_credit'`: `scenario_<key>`, `tamper_used`, `proof_pack_downloaded`,
+  `walkthrough_cta_hero` and `walkthrough_cta_contact`.
+
+**Not met, flagged.** "The page builds statically": the root `src/app/layout.js` sets
+`dynamic = "force-dynamic"`, so every route, this one included, renders on demand. That predates this work
+(the WS0 baseline build shows the same). Changing it is a site-wide decision. The page makes no Firebase
+or API call either way. Lighthouse was not run: it is not installed, and I did not add a tool.
+
+Tests: `__tests__/orbit/landing.test.mjs` (7) covers hero copy, section order, copy rules (no prices,
+customers, acceptance claims or exclamation marks; proposals and a checked date), metadata, the redirect,
+the analytics hooks and the prototype labels. All 7 fail against the pre-WS4 page. Browser check
+(production build, headless Chrome, local-test-TSA bundles, not committed): no horizontal scroll at 390,
+768, 1024 or 1440; no console errors; no Firebase or API requests; the redirect returns 308.
+
 ## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
 
 David's decision (19 Dec). A real agency's name had no place in a demo shown to lenders and agencies.

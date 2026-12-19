@@ -2,14 +2,11 @@
 
 import { tamperTargets } from '@/lib/orbit/creditCase';
 import { anchoredClaimFor } from '@/lib/orbit/claims';
+import { trackOrbit } from './TrackedLink';
 import s from './orbit.module.css';
 
 export const ORG_NAMES = { 'demo-lender': 'Lender', 'demo-agency-a': 'Agency A', 'demo-agency-b': 'Agency B' };
-const INTEGRITY = {
-  anchored: '✓ Unchanged since anchored',
-  'after-last-anchor': '○ Not yet anchored',
-  failed: '✗ Fails the integrity check',
-};
+const INTEGRITY = { anchored: '✓ anchored', 'after-last-anchor': '○ not yet anchored', failed: '✗ fails' };
 const pass = (ok) => (ok ? '✓ pass' : '✗ fail');
 
 export default function CheckYourself({ scenario, bundle, check, tamperId, onTamper, loadError }) {
@@ -35,6 +32,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
 
   return <section className={s.check} aria-labelledby="check-heading">
     <h2 id="check-heading">Check it yourself</h2>
+    <p className={s.kickerline}>Supporting evidence for the case above.</p>
     <p>Each organisation keeps its own chain of records. Each record’s SHA-256 hash covers its contents and the previous record’s hash. Your browser has just recomputed every hash and link and compared the last record of each chain with its time-stamped imprint.</p>
 
     <div className={s.anchors}>
@@ -53,7 +51,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
       <h3>Change a record</h3>
       <p>Edit one field of one record, in your browser only. Nothing is saved or sent.</p>
       <label htmlFor="tamper-target">Record to change</label>
-      <select id="tamper-target" value={tamperId ?? ''} onChange={(e) => onTamper(e.target.value || null)}>
+      <select id="tamper-target" value={tamperId ?? ''} onChange={(e) => { onTamper(e.target.value || null); if (e.target.value) trackOrbit('tamper_used'); }}>
         <option value="">No change (original records)</option>
         {targets.map((t) => <option key={t.id} value={t.id}>
           {ORG_NAMES[t.orgId]}, block {t.blockIndex}{t.recordRef ? ` (${t.recordRef})` : ''}: {t.field} {t.from} → {t.to}
@@ -63,7 +61,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
       <div aria-live="polite">
         <table className={s.blocks}>
           <caption>{ORG_NAMES[shownOrg]}: {target ? `block ${target.blockIndex} changed` : 'original records'}</caption>
-          <thead><tr><th scope="col">Block</th><th scope="col">Record</th><th scope="col">Hash</th><th scope="col">Link</th><th scope="col">Integrity</th></tr></thead>
+          <thead><tr><th scope="col">Block</th><th scope="col">Record</th><th scope="col">Hash</th><th scope="col">Link</th><th scope="col">Integrity since anchoring</th></tr></thead>
           <tbody>{check.verifications[shownOrg].blocks.map((b) => {
             const e = check.chains[shownOrg][b.blockIndex - 1];
             return <tr key={b.blockIndex}>
@@ -82,7 +80,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
       <h3>Check without us</h3>
       <p>The proof pack holds every chain, both time-stamp replies for each chain head, the CA certificates they chain to and a script. Unzip it and run <code>sh verify.sh</code> with OpenSSL 3. For one head by hand:</p>
       <pre><code>openssl ts -verify -digest {firstHead.imprint} -in {firstHead.orgId}-digicert.tsr -CAfile ca/digicert.pem</code></pre>
-      <a href={pack} download>Download the proof pack (zip) ↓</a>
+      <a href={pack} download onClick={() => trackOrbit('proof_pack_downloaded', pack)}>Download the proof pack (zip) ↓</a>
     </div>
 
     <ul className={s.limits}>

@@ -6,6 +6,7 @@ import { caseReport, scenarios, assessEvidence, applyTamper, RESPONSE_WINDOW } f
 import { loadCreditBundle } from '@/lib/orbit/creditBundle';
 import { verifyPublicChain } from '@/lib/orbit/verifyPublic';
 import CheckYourself from './CheckYourself';
+import { trackOrbit } from './TrackedLink';
 import s from './orbit.module.css';
 
 const STATUS = {
@@ -127,7 +128,7 @@ export default function CreditCase({ onSandbox, children }) {
             <button onClick={() => { setScenario('receipt'); setRevealed(false); history.current.scrollIntoView(); }}>Start over</button>
           </div>
           <label>Agency B response
-            <select value={scenario} onChange={e => setScenario(e.target.value)}>
+            <select value={scenario} onChange={e => { setScenario(e.target.value); trackOrbit(`scenario_${e.target.value}`); }}>
               {scenarios.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
