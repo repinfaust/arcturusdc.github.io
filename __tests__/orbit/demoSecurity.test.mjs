@@ -37,7 +37,7 @@ for (const path of ['events','snapshots','verification/request']) {
 
 test('demo seeding never returns a signing secret or renews an existing key', async () => {
   const { POST } = await route('orgs');
-  const seed = () => POST(req({orgId:'experian', displayName:'Experian (Demo)'}));
+  const seed = () => POST(req({orgId:'experian', displayName:'Agency A (Demo)'}));
   const existing = await seed();
   assert.equal(existing.status,200);
   assert.equal(state.upserts.length,0);

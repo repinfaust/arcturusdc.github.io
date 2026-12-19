@@ -2797,3 +2797,24 @@ Files and changed lines (new side):
 
 Verified: `npm run test:orbit` on Node 24.21.0, 206 tests, 204 pass, 0 fail, 2 todo (known v1 defects).
 `grep -rn PII src/app/apps/stea/orbit*` returns no lines.
+
+## 2026-12-19 — Orbit: shared sandbox's "Experian (Demo)" renamed "Agency A (Demo)" (D-SITE-108)
+
+David's decision (19 Dec). A real agency's name had no place in a demo shown to lenders and agencies.
+Only the **display name** changes. The org ID `experian` stays, because stored sandbox events and their
+v1 HMAC signatures, the org's API key and signing records, the reset list (`handlers/reset.js:12`,
+`orgAuth.js:8`) and the simulated verifier (`verification/request/route.js:62`) all refer to it.
+Renaming the ID would invalidate historical signatures, or need an owner reset and re-seed. That would
+be a separate decision. The sandbox UI still shows the lowercase ID `experian` where it prints org IDs.
+
+- **Code and copy.** The PoC seed (`orbit/poc/page.js:139`), the demo guide, the README and the test
+  fixture in `demoSecurity.test.mjs` now use "Agency A (Demo)". A test fails on any "Experian" text in
+  Orbit pages, API routes, the library, the demo guide or Orbit tests. Lowercase IDs stay allowed.
+- **Stored document.** `scripts/orbit/rename-demo-org.mjs` is a dry run by default and prints the one
+  `orbit_orgs` document and the change. `--apply` updates `displayName` and `updatedAt` in a transaction,
+  only if the current value is exactly "Experian (Demo)". It refuses an unexpected value or a duplicate
+  org ID, and a second run is a no-op. David runs it; it has not been run.
+- **Test fake.** `memoryFirestore` gains a merging transaction `update`.
+
+Tests: `__tests__/orbit/renameDemoOrg.test.mjs` (dry run writes nothing, apply touches one field on one
+document, idempotent, refusals, the copy guard). All failed before the script and copy changes.

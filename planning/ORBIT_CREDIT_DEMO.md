@@ -41,7 +41,7 @@ production credentials. Keep the API console closed during presentations.
   for every tab. A new key lasts up to 90 days. This action retains earlier signing
   material for historical checks. The old embedded demo secrets were public to
   anyone with the source, so a historical match cannot establish origin.
-- The mock verifier uses the Experian demo organisation. Its key must also be current.
+- The mock verifier uses the Agency A (Demo) organisation (org ID `experian`). Its key must also be current.
   An existing active key can be entered directly in the password field. The UI has
   no credential recovery feature. Do not use Reset Sandbox for credential renewal.
 - The legacy summary is an unverified export of the display. HMAC-SHA256 is a

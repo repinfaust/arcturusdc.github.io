@@ -1,5 +1,5 @@
 // A small in-memory stand-in for the Admin Firestore surface the evidence store uses:
-// collection/doc refs, get, where(==), and runTransaction with get/create/set. Transactions run
+// collection/doc refs, get, where(==), and runTransaction with get/create/set/update. Transactions run
 // one at a time; `create` refuses an existing document, as Firestore's does.
 export function memoryFirestore() {
   const docs = new Map(); // path -> data
@@ -25,12 +25,16 @@ export function memoryFirestore() {
           get: async (ref) => snap(ref.path),
           create: (ref, data) => writes.push(['create', ref.path, data]),
           set: (ref, data) => writes.push(['set', ref.path, data]),
+          update: (ref, data) => writes.push(['update', ref.path, data]),
         };
         const result = await fn(tx);
         for (const [kind, path] of writes) {
           if (kind === 'create' && docs.has(path)) throw new Error(`ALREADY_EXISTS: ${path}`);
+          if (kind === 'update' && !docs.has(path)) throw new Error(`NOT_FOUND: ${path}`);
         }
-        for (const [, path, data] of writes) docs.set(path, structuredClone(data));
+        for (const [kind, path, data] of writes) {
+          docs.set(path, structuredClone(kind === 'update' ? { ...docs.get(path), ...data } : data));
+        }
         return result;
       });
       queue = run.catch(() => {});

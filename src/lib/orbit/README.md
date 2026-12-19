@@ -54,7 +54,7 @@ limitations and safe handling of the separate shared sandbox.
 ### 1. Seed Demo Data
 
 Choose Open shared sandbox in the signed-in PoC and click "Seed Demo Data" to create:
-- 4 demo organisations (experian, challenger_bank, broker_app, healthcare_provider)
+- 4 demo organisations (org IDs experian, shown as Agency A (Demo); challenger_bank; broker_app; healthcare_provider)
 - Demo user: `user_12345`
 
 ### 2. Simulate Events
