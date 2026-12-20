@@ -1,13 +1,20 @@
 'use client';
 
-import { tamperTargets, integrityLabel } from '@/lib/orbit/creditCase';
+import { tamperTargets, tamperVerdict, detectionState } from '@/lib/orbit/creditCase';
 import { anchoredClaimFor } from '@/lib/orbit/claims';
 import { trackOrbit } from './TrackedLink';
 import s from './orbit.module.css';
 
 export const ORG_NAMES = { 'demo-lender': 'Lender', 'demo-agency-a': 'Agency A', 'demo-agency-b': 'Agency B' };
-const INTEGRITY = { anchored: '✓ anchored', 'after-last-anchor': '○ not yet anchored', 'cant-confirm': '✗ can’t confirm', fails: '✗ fails' };
-const pass = (ok) => (ok ? '✓ pass' : '✗ fail');
+// Detection language (D-SITE-111): catching the edit is the success state, so nothing reads as an alarm.
+const STATE = {
+  'changed-here': 'changed here',
+  'link-broken': 'link broken by the change',
+  'not-covered': 'not covered by the time-stamp',
+  covered: 'covered by the time-stamp',
+  'not-yet-covered': 'not yet time-stamped',
+};
+const yesNo = (ok) => (ok ? '✓ yes' : '✗ no');
 
 export default function CheckYourself({ scenario, bundle, check, tamperId, onTamper, loadError }) {
   if (loadError) {
@@ -24,7 +31,9 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
   }
 
   const targets = tamperTargets(bundle.chains);
-  const target = targets.find((t) => t.id === tamperId) ?? null;
+  // The check names the edit it was computed for, so banner, cards and table always agree.
+  const target = targets.find((t) => t.id === check.tamperId) ?? null;
+  const verdict = tamperVerdict(bundle.chains, check.tamperId, check.verifications);
   const orgIds = Object.keys(bundle.chains);
   const shownOrg = target?.orgId ?? orgIds[orgIds.length - 1];
   const firstHead = bundle.manifest.heads[0];
@@ -41,15 +50,19 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
         const claim = anchoredClaimFor(v, bundle.anchors[orgId]);
         return <div key={orgId} className={s.anchorCard}>
           <h3>{ORG_NAMES[orgId] ?? orgId}</h3>
-          <p className={v.ok ? s.good : s.bad}>{v.ok ? '✓ Every record matches its hash and link' : '✗ The records no longer match'}</p>
-          {claim ? <p>{claim}</p> : <p>The anchor no longer matches these records, so no time-stamp covers them.</p>}
+          {v.ok || !verdict || verdict.orgId !== orgId
+            ? <p className={s.good}>✓ Every record matches its hash and link</p>
+            : <p className={s.detected}>Change detected</p>}
+          {claim ? <p>{claim}</p> : verdict && verdict.orgId === orgId
+            ? <p>Block {verdict.blockIndex}{verdict.recordRef ? ` (${verdict.recordRef})` : ''} was changed, so the time-stamp no longer covers this chain.</p>
+            : <p>No time-stamp covers these records.</p>}
         </div>;
       })}
     </div>
 
     <div className={s.tamper}>
       <h3>Change a record</h3>
-      <p>Edit one field of one record, in your browser only. Nothing is saved or sent.</p>
+      <p>Change any record below. If Orbit works, it will catch the change. It happens in your browser only; nothing is saved or sent.</p>
       <label htmlFor="tamper-target">Record to change</label>
       <select id="tamper-target" value={tamperId ?? ''} onChange={(e) => { onTamper(e.target.value || null); if (e.target.value) trackOrbit('tamper_used'); }}>
         <option value="">No change (original records)</option>
@@ -59,21 +72,22 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
       </select>
       <button type="button" onClick={() => onTamper(null)} disabled={!tamperId}>Reset</button>
       <div aria-live="polite">
+        {verdict && <div className={s.verdict} role="status"><p>{verdict.text}</p></div>}
         <table className={s.blocks}>
           <caption>{ORG_NAMES[shownOrg]}: {target ? `block ${target.blockIndex} changed` : 'original records'}</caption>
-          <thead><tr><th scope="col">Block</th><th scope="col">Record</th><th scope="col">Hash</th><th scope="col">Link</th><th scope="col">Integrity since anchoring</th></tr></thead>
+          <thead><tr><th scope="col">Block</th><th scope="col">Record</th><th scope="col">Contents match</th><th scope="col">Linked to previous</th><th scope="col">Covered by time-stamp</th></tr></thead>
           <tbody>{check.verifications[shownOrg].blocks.map((b) => {
             const e = check.chains[shownOrg][b.blockIndex - 1];
             return <tr key={b.blockIndex}>
-              <td>{b.blockIndex}</td>
-              <td>{e.eventType}{e.recordRef ? ` · ${e.recordRef}` : ''}</td>
-              <td className={b.hash ? s.good : s.bad}>{pass(b.hash)}</td>
-              <td className={b.link ? s.good : s.bad}>{pass(b.link)}</td>
-              <td className={integrityLabel(b) === 'fails' || integrityLabel(b) === 'cant-confirm' ? s.bad : s.good}>{INTEGRITY[integrityLabel(b)]}</td>
+              <td data-label="Block">{b.blockIndex}</td>
+              <td data-label="Record">{e.eventType}{e.recordRef ? ` · ${e.recordRef}` : ''}</td>
+              <td data-label="Contents match" className={b.hash ? s.good : s.changedHere}>{yesNo(b.hash)}</td>
+              <td data-label="Linked to previous" className={s.good}>{yesNo(b.link)}</td>
+              <td data-label="Covered by time-stamp" className={{ 'changed-here': s.changedHere, 'not-covered': s.notCovered }[detectionState(b)] ?? s.good}>{STATE[detectionState(b)]}</td>
             </tr>;
           })}</tbody>
         </table>
-        <p className={s.key}>✓ anchored: unchanged since the time-stamp. ✗ fails: this block’s own hash or link doesn’t match. ✗ can’t confirm: this block matches, but a changed block means the time-stamp no longer covers it.</p>
+        <p className={s.key}>Contents match: the record still matches its fingerprint (its SHA-256 hash). Linked to previous: it still points to the block before it.</p>
       </div>
     </div>
 

@@ -229,15 +229,63 @@ test('every scenario, every tamper target: the changed block "fails"; no block t
   }
 });
 
-test('UI wording: "can\'t confirm" with a key under the table; the response row names the record; "amended" is never integrity wording', () => {
+test('UI wording: detection language; the banner sits above the table; only the edited block is accented; nothing in alarm red', () => {
   const check = readFileSync('src/app/apps/stea/orbit/CheckYourself.js', 'utf8');
   const credit = readFileSync('src/app/apps/stea/orbit/CreditCase.js', 'utf8');
-  assert.match(check, /'cant-confirm': '✗ can’t confirm'/);
-  assert.match(check, /'fails': '✗ fails'|fails: '✗ fails'/);
+  const css = readFileSync('src/app/apps/stea/orbit/orbit.module.css', 'utf8');
+  assert.match(check, /Change any record below\. If Orbit works, it will catch the change\./);
+  assert.ok(check.indexOf('Change any record below') < check.indexOf('id="tamper-target"'), 'the invitation comes before the dropdown');
+  assert.ok(check.indexOf('className={s.verdict}') > 0 && check.indexOf('className={s.verdict}') < check.indexOf('<table'), 'the banner comes before the table');
+  assert.match(check, /tamperVerdict\(/);
+  for (const h of ['Contents match', 'Linked to previous', 'Covered by time-stamp']) assert.ok(check.includes(`>${h}<`), h);
+  for (const h of ['>Hash<', '>Link<', 'Integrity since anchoring']) assert.ok(!check.includes(h), `old header ${h}`);
+  for (const [k, v] of [['changed-here', 'changed here'], ['link-broken', 'link broken by the change'], ['not-covered', 'not covered by the time-stamp'], ['covered', 'covered by the time-stamp']]) {
+    assert.ok(check.includes(`'${k}': '${v}'`) || check.includes(`${k}: '${v}'`), k);
+  }
+  assert.match(check, /CHANGE DETECTED|Change detected/);
+  assert.doesNotMatch(check, /no longer match|can’t confirm|✗ fails|s\.bad/);
   assert.match(check, /className=\{s\.key\}/);
-  assert.match(check, /can’t confirm: this block matches, but a changed block means the time-stamp no longer covers it/);
+  assert.match(css, /\.verdict\s*\{[^}]*border:\s*1px solid var\(--ink\)[^}]*border-left:\s*4px solid var\(--accent\)/s);
+  assert.match(css, /\.changedHere\s*\{[^}]*color:\s*var\(--accent-text\)[^}]*font-weight:\s*700/s);
+  assert.match(css, /\.notCovered\s*\{[^}]*color:\s*var\(--muted\)/);
   assert.match(credit, /referral record/);
   assert.match(credit, /Our response record/);
   assert.doesNotMatch(credit, /record amended/);
   assert.match(credit, /amended: 'entry corrected'/);
+});
+
+// ---- Tamper UX (D-SITE-111): detecting the change is the success state ----
+const ORG_LABEL = { 'demo-lender': 'the lender’s', 'demo-agency-a': 'Agency A’s', 'demo-agency-b': 'Agency B’s' };
+test('every tamper option in all five scenarios: the verdict names the exact field, block and values, from the real check', async () => {
+  const { tamperTargets, applyTamper, tamperVerdict, detectionState, FIELD_LABELS } = await import('../../src/lib/orbit/creditCase.js');
+  let checked = 0;
+  for (const [scenario] of scenarios) {
+    const bundle = demoBundle(scenario);
+    for (const t of tamperTargets(bundle.chains)) {
+      const v = await verifyAll({ ...bundle, chains: applyTamper(bundle.chains, t.id) });
+      const verdict = tamperVerdict(bundle.chains, t.id, v);
+      const where = `${scenario} ${t.id}`;
+      assert.deepEqual([verdict.field, verdict.orgId, verdict.blockIndex, verdict.from, verdict.to], [t.field, t.orgId, t.blockIndex, t.from, t.to], where);
+      assert.ok(verdict.text.startsWith('Caught. You changed '), where);
+      assert.ok(verdict.text.includes(`${FIELD_LABELS[t.field]} on ${ORG_LABEL[t.orgId]} block ${t.blockIndex} (${t.from} → ${t.to})`), `${where}: ${verdict.text}`);
+      assert.ok(verdict.text.includes('Its contents no longer match its fingerprint'), where);
+      const hasNext = v[t.orgId].blocks.length > t.blockIndex;
+      assert.equal(verdict.text.includes(`which breaks the link from block ${t.blockIndex + 1}`), hasNext, `${where}: next-link clause`);
+      assert.equal(verdict.text.includes('the time-stamp no longer covers the records before it'), t.blockIndex > 1, `${where}: earlier-records clause`);
+      if (t.blockIndex === 1) assert.ok(verdict.text.includes('the time-stamp no longer covers it'), where);
+      assert.ok(verdict.text.endsWith('This is what a quiet edit looks like.'), where);
+      // Table states, in detection language
+      const states = v[t.orgId].blocks.map(detectionState);
+      states.forEach((st, i) => {
+        const n = i + 1;
+        const want = n === t.blockIndex ? 'changed-here' : n === t.blockIndex + 1 ? 'link-broken' : 'not-covered';
+        assert.equal(st, want, `${where}: block ${n}`);
+      });
+      for (const [orgId, r] of Object.entries(v)) if (orgId !== t.orgId) assert.ok(r.blocks.every((b) => detectionState(b) === 'covered'), `${where}: ${orgId}`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 40, `checked ${checked} tamper options`);
+  const { tamperVerdict: tv } = await import('../../src/lib/orbit/creditCase.js');
+  assert.equal(tv(demoBundle('applied').chains, null, {}), null, 'no banner without a change');
 });

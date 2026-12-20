@@ -86,7 +86,7 @@ function useEvidence(scenario) {
     (async () => {
       const verifications = {};
       for (const [orgId, events] of Object.entries(chains)) verifications[orgId] = await verifyPublicChain(events, bundle.anchors[orgId]);
-      if (live) setCheck({ chains, verifications, assessment: assessEvidence({ chains }, verifications) });
+      if (live) setCheck({ tamperId, chains, verifications, assessment: assessEvidence({ chains }, verifications) });
     })();
     return () => { live = false; };
   }, [bundle, tamperId]);

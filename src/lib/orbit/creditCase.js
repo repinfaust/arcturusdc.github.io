@@ -210,3 +210,41 @@ export function applyTamper(chains, targetId) {
   if (!t) throw new Error('Unknown tamper target');
   return { ...chains, [t.orgId]: chains[t.orgId].map((e) => (e.blockIndex === t.blockIndex ? { ...e, [t.field]: t.to } : e)) };
 }
+
+/* Tamper verdict (D-SITE-111): catching the change is the demo succeeding, so the copy says what was
+   caught, built from the actual edit and the actual browser check. */
+export const FIELD_LABELS = {
+  outcome: 'the outcome',
+  batchRef: 'the batch reference',
+  itemRef: 'the item reference',
+  reviewerRole: 'the reviewer role',
+  channel: 'the channel',
+  occurredAt: 'the date',
+};
+const ORG_POSSESSIVE = { [DEMO_ORGS.lender]: 'the lender’s', [DEMO_ORGS.A]: 'Agency A’s', [DEMO_ORGS.B]: 'Agency B’s' };
+
+/** A block's row in the tamper table: 'changed-here', 'link-broken', 'not-covered', 'covered' or 'not-yet-covered'. */
+export function detectionState(block) {
+  if (!block || !block.hash) return 'changed-here';
+  if (!block.link) return 'link-broken';
+  if (block.integrity === 'failed') return 'not-covered';
+  return block.integrity === 'anchored' ? 'covered' : 'not-yet-covered';
+}
+
+/** `verifications` is the check of the edited chains. Returns null when nothing is edited. */
+export function tamperVerdict(originalChains, targetId, verifications) {
+  if (!targetId) return null;
+  const t = tamperTargets(originalChains).find((x) => x.id === targetId);
+  if (!t) throw new Error('Unknown tamper target');
+  const blocks = verifications[t.orgId]?.blocks ?? [];
+  const next = blocks[t.blockIndex];
+  const breaksNext = !!next && !next.link;
+  const text = [
+    `Caught. You changed ${FIELD_LABELS[t.field]} on ${ORG_POSSESSIVE[t.orgId]} block ${t.blockIndex} (${t.from} → ${t.to}).`,
+    ` Its contents no longer match its fingerprint`,
+    breaksNext ? `, which breaks the link from block ${t.blockIndex + 1}` : '',
+    t.blockIndex > 1 ? ', and the time-stamp no longer covers the records before it.' : ', and the time-stamp no longer covers it.',
+    ' This is what a quiet edit looks like.',
+  ].join('');
+  return { orgId: t.orgId, blockIndex: t.blockIndex, field: t.field, from: t.from, to: t.to, breaksNext, recordRef: t.recordRef, text };
+}

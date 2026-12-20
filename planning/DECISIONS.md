@@ -3153,3 +3153,39 @@ edited).
 
 **Follow-up, not in this branch (David, 20 Dec):** site-wide, the orange mono labels on paper use
 #F0452F at 3.02:1 and fail AA. Apply the same `--accent-text` shade (#B8321F) across the site later.
+
+## 2026-12-20 — Orbit: tamper exercise reads as detection, not failure (D-SITE-111)
+
+David's review (20 Dec): the red "fail" / "can't confirm" table read as if the system was broken, but
+catching the edit is the demo succeeding. Copy and styling only; no change to verification or to the
+assessment.
+
+- **Invitation, before the dropdown:** "Change any record below. If Orbit works, it will catch the
+  change." It keeps a short "in your browser only; nothing is saved or sent".
+- **Verdict banner, above the table,** built by `creditCase.js` `tamperVerdict` from the actual edit and
+  the actual browser check: "Caught. You changed <the field> on <org>'s block N (<old> → <new>). Its
+  contents no longer match its fingerprint[, which breaks the link from block N+1], and the time-stamp no
+  longer covers the records before it. This is what a quiet edit looks like." The next-link clause
+  appears only when block N+1 exists and its link actually broke. For a block 1 edit, where there are no
+  earlier records, the end reads "the time-stamp no longer covers it". Fields read as plain labels ("the
+  outcome", "the batch reference", "the date"). The banner has an ink border and an accent marker, no red.
+- **Table, in detection language** (`detectionState`): the edited block reads "changed here" (accent text,
+  bold; the only accented cell); the block after it reads "link broken by the change"; untouched blocks
+  read "not covered by the time-stamp" (muted); an unchanged chain reads "covered by the time-stamp".
+  Columns: "Contents match", "Linked to previous", "Covered by time-stamp", with "✓ yes" / "✗ no". The key
+  is shorter. Below 560px each block is a labelled row group, so nothing breaks mid-word.
+- **Cards:** the edited chain's card says "Change detected" and names the changed block. The others keep
+  their scoped anchoring claim.
+- **Consistency:** each browser check now records the edit it was computed for (`check.tamperId`), so the
+  banner, cards and table always describe the same edit, even while a new selection is being checked.
+
+Tests: `credit.test.mjs` checks every tamper option in all five scenarios (the banner names the exact
+field, organisation, block and old and new values; the next-link and earlier-records clauses match the
+real check; the table states) and the UI wording (invitation before the dropdown, banner before the
+table, new headers, no old wording, no `.bad` in the check section, banner and accent styles). Both
+failed before the change. Browser check (production build, real bundles, conflict scenario with B71
+edited): no console errors and no horizontal scroll at 390, 768, 1024 or 1440. Screenshots are in
+`~/dev/orbit-tamper-ux-screenshots-2026-12-20/`.
+
+Unchanged and outside this brief: the call-preparation panel still uses the D-SITE-110 record wording
+("fails the integrity check", "can't be confirmed").

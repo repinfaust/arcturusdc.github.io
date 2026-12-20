@@ -170,9 +170,15 @@
 .blocks th { font-family: var(--mono); font-size: 11px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted) }
 .blocks th, .blocks td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
 .blocks td:nth-child(2) { font-family: var(--mono); font-size: 12px; word-break: break-word }
-.blocks .good, .blocks .bad { font-family: var(--mono); font-size: 12px }
+.blocks .good, .blocks .bad, .blocks .changedHere, .blocks .notCovered { font-family: var(--mono); font-size: 12px }
 .blocks .bad { font-weight: 700 }
 .key { margin-top: 10px; font-size: 13px; line-height: 1.5; color: var(--muted) }
+/* Tamper verdict (D-SITE-111): a caught change is the success state, so no alarm colour */
+.verdict { border: 1px solid var(--ink); border-left: 4px solid var(--accent); padding: 12px 14px; margin: 14px 0 6px; background: var(--paper) }
+.verdict p { color: var(--ink); font-size: 15px; line-height: 1.5; margin: 0 }
+.changedHere { color: var(--accent-text); font-weight: 700 }
+.notCovered { color: var(--muted) }
+.detected { font-family: var(--mono); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink) }
 .pack pre { border: 1px dashed var(--ink); padding: 10px 12px; overflow-x: auto; font-size: 12px; margin: 10px 0; white-space: pre-wrap; word-break: break-all }
 .pack a { display: inline-block; margin-top: 4px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; text-decoration: underline; text-underline-offset: 3px }
 .limits { margin: 16px 0 0 18px; list-style: square; color: var(--muted); font-size: 14px; max-width: 85ch }
@@ -204,6 +210,13 @@
   .desk, .intro { grid-template-columns: 1fr }
   .file { border-right: 0; border-bottom: 1px solid var(--ink) }
   .invite { align-items: start; flex-direction: column }
+}
+/* Narrow screens: each block becomes a labelled row group instead of a five-column table */
+@media (max-width: 560px) {
+  .blocks thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
+  .blocks tr { display: grid; grid-template-columns: 1fr; padding: 8px 0; border-bottom: 1px solid var(--rule) }
+  .blocks td { display: grid; grid-template-columns: 140px 1fr; gap: 8px; border-bottom: 0; padding: 2px 0 }
+  .blocks td::before { content: attr(data-label); font-family: var(--mono); font-size: 11px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted) }
 }
 @media (max-width: 460px) {
   .file, .review, .check { padding: 20px 16px }
