@@ -15,9 +15,9 @@ service firebase.storage {
     // fallback transitional until claim removal there too.
     function isSuperAdmin() {
       return isAuthenticated() && (
-        request.auth.token.superadmin == true ||
-        request.auth.token.email == 'repinfaust@gmail.com' ||
-        request.auth.token.email == 'daryn.shaxted@gmail.com'
+        request.auth.token.get('superadmin', false) == true ||
+        request.auth.token.get('email', '') == 'repinfaust@gmail.com' ||
+        request.auth.token.get('email', '') == 'daryn.shaxted@gmail.com'
       );
     }
 
@@ -28,9 +28,9 @@ service firebase.storage {
     // authenticated user, exposing every tenant's assets/files/specs cross-tenant.
     function inTenant(tenantId) {
       return isAuthenticated() && firestore.exists(
-        /databases/(default)/documents/tenant_members/$(request.auth.token.email + '_' + tenantId)
+        /databases/(default)/documents/tenant_members/$(request.auth.token.get('email', '') + '_' + tenantId)
       ) && firestore.get(
-        /databases/(default)/documents/tenant_members/$(request.auth.token.email + '_' + tenantId)
+        /databases/(default)/documents/tenant_members/$(request.auth.token.get('email', '') + '_' + tenantId)
       ).data.status == 'active';
     }
 

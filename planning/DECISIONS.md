@@ -3307,7 +3307,7 @@ After the fix, `npm run test:rules`: 2 suites passed, 20 tests passed.
 **Not deployed.** David runs, after review: `firebase deploy --only firestore:rules --project stea-775cd`.
 
 **Not changed, flagged:** `storage.rules` has the same pattern (`token.superadmin` and `token.email` at
-lines 18–20, 31 and 33). This change was scoped to `firestore.rules`.
+lines 18–20, 31 and 33). This change was scoped to `firestore.rules`; fixed in D-SITE-115.
 
 ## 2026-12-20 — Jest: emulator suites run only under test:rules (D-SITE-114)
 
@@ -3324,3 +3324,32 @@ A guard test, `__tests__/unit/emulatorSuitesExcluded.test.js`, checks that every
 break it again. The guard failed before the exclusion.
 
 After: `dashboard:test` 7 suites passed, 15 tests passed; `test:rules` 2 suites passed, 20 tests passed.
+
+## 2026-12-20 — storage.rules: optional token fields read with .get() (D-SITE-115)
+
+David's request after reviewing D-SITE-113: the same fix for `storage.rules`.
+
+**Fixed:** `request.auth.token.superadmin` (line 18) is now `token.get('superadmin', false) == true`;
+`request.auth.token.email` (lines 19, 20, 31, 33) is now `token.get('email', '')`. The empty string
+never matches an admin address, and `tenant_members/_<tenantId>` never exists, so a token without an
+email is still denied. **No decision changes:** `||` and `&&` tolerate errors, so every decision matched
+before; the errors are gone. Left as dot-access: `tenant_members.status` (line 34), which both writers
+always set (as in D-SITE-113).
+
+**Test** (`__tests__/storage.rules.sparse.test.js`, added to `test:rules`, which now starts the Storage
+emulator as well as Firestore). Decisions with sparse tokens: a member without the claim reads their own
+tenant's file and is denied another tenant's; a token without an email is denied; the claim alone, and the
+admin email alone, still grant access. The Storage emulator has no rule-coverage endpoint, so the error
+check reads what the emulator logs: each denied request's first evaluation error
+("storage.rules line [N] … Property X is undefined"), which firebase-tools writes to `firebase-debug.log`
+in the working directory while the emulators run. This is the emulator's own log, not a documented API;
+if firebase-tools moves it, the test fails on the file-exists assertion rather than passing silently.
+The suite seeds the CLI's project (`GCLOUD_PROJECT`, emulator only), because the Storage emulator resolves
+`firestore.get()` there. Against the unfixed rules the error check failed ("line 18: superadmin is
+undefined"; the `email` errors sit behind it, as only the first error per request is logged), and the run
+logged 3 evaluation errors. After the fix it logged 0. `jest.config.cjs` excludes the new suite from
+`dashboard:test`; the D-SITE-114 guard test failed until it did.
+
+After: `test:rules` 3 suites passed, 26 tests passed; `dashboard:test` 7 suites passed, 15 tests passed.
+
+**Not deployed.** David runs, after review: `firebase deploy --only storage --project stea-775cd`.
