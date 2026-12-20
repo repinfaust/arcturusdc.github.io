@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { caseReport, scenarios, assessEvidence, applyTamper, RESPONSE_WINDOW } from '@/lib/orbit/creditCase';
+import { caseReport, scenarios, assessEvidence, applyTamper, evidenceReply, RESPONSE_WINDOW } from '@/lib/orbit/creditCase';
 import { loadCreditBundle } from '@/lib/orbit/creditBundle';
 import { verifyPublicChain } from '@/lib/orbit/verifyPublic';
 import CheckYourself from './CheckYourself';
@@ -15,6 +15,7 @@ const STATUS = {
   missing: '○ No record from the agency',
   rejected: '✗ Rejected by the agency',
   contradictory: '! Contradictory replies',
+  'reference-changed': '? Found, reference changed',
 };
 // Record states in the tamper table's detection language (D-SITE-111): "changed" only for the record edited.
 const RECORD_STATE = {
@@ -102,6 +103,8 @@ export default function CreditCase({ onSandbox, children }) {
   const report = caseReport(scenario);
   const evidence = useEvidence(scenario);
   const assessed = evidence.check?.assessment;
+  // The reply follows the records as checked (spec §6), so it can never contradict the chips.
+  const advice = assessed ? evidenceReply(assessed) : { reply: report.reply, next: report.next };
 
   return <div className={s.orbit}>
     <nav className={s.nav} aria-label="Orbit">
@@ -159,6 +162,7 @@ export default function CreditCase({ onSandbox, children }) {
                   {a && <dd className={s.meta}>
                     Record: {a.recordState ? RECORD_STATE[a.recordState] : 'none to check'}<br/>
                     <OutcomeTiming timing={a.outcomeTiming}/>
+                    {a.submissionReferenceChanged && <><br/>Our submission’s reference was changed since the time-stamp.</>}
                   </dd>}
                 </div>;
               })}
@@ -166,12 +170,12 @@ export default function CreditCase({ onSandbox, children }) {
                 {assessed && <ResponseClock response={assessed.response}/>}
               </dl>
               {assessed?.response && <p className={s.note}>The {RESPONSE_WINDOW.days} days run from Agency {assessed.response.referredBy}’s referral on {shortDate(assessed.response.from)} to our response, {RESPONSE_WINDOW.label}. Agency outcomes have no deadline here; they are timed from our submission. Dates are fictional.</p>}
-              <h3>Suggested reply</h3><p>“{report.reply}”</p>
-              <h3>Next action</h3><p>{report.next}</p>
+              <h3>Suggested reply</h3><p>“{advice.reply}”</p>
+              <h3>Next action</h3><p>{advice.next}</p>
             </>}
           </div>
           <button className={s.action} onClick={() => {
-            if (revealed) return download({ ...report, evidence: assessed ?? null });
+            if (revealed) return download({ ...report, ...advice, evidence: assessed ?? null });
             setRevealed(true);
             requestAnimationFrame(() => assessment.current?.scrollIntoView());
           }}>

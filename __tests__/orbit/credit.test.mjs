@@ -320,3 +320,96 @@ test('every tamper option in all five scenarios: the verdict names the exact fie
   const { tamperVerdict: tv } = await import('../../src/lib/orbit/creditCase.js');
   assert.equal(tv(demoBundle('applied').chains, null, {}), null, 'no banner without a change');
 });
+
+// ---- Reconcile by identity, never by business fields (spec §6) ----
+test('B42 → B43 on Agency B’s receipt: "Found, reference changed", never "missing", with a matching reply and next action', async () => {
+  const { tamperTargets, applyTamper, evidenceReply } = await import('../../src/lib/orbit/creditCase.js');
+  const bundle = demoBundle('receipt');
+  const t = tamperTargets(bundle.chains).find((x) => x.orgId === DEMO_ORGS.B && x.field === 'batchRef');
+  assert.deepEqual([t.from, t.to], ['B42', 'B43']);
+  const chains = applyTamper(bundle.chains, t.id);
+  const a = assessEvidence({ chains }, await verifyAll({ ...bundle, chains }));
+  assert.equal(a.agencies.B.status, 'reference-changed');
+  assert.equal(a.agencies.B.recordState, 'changed-here');
+  const { reply, next } = evidenceReply(a);
+  assert.match(reply, /Agency B has sent a record about your entry\. We’re confirming it with them before we rely on it\./);
+  assert.doesNotMatch(reply, /waiting for a response|no response/i);
+  assert.equal(next, 'Check the record’s reference with Agency B before relying on it.');
+});
+
+test('untouched evidence reproduces the walkthrough’s reply and next action for every scenario', async () => {
+  const { evidenceReply } = await import('../../src/lib/orbit/creditCase.js');
+  for (const [scenario] of scenarios) {
+    const bundle = demoBundle(scenario);
+    const r = evidenceReply(assessEvidence(bundle, await verifyAll(bundle)));
+    const legacy = caseReport(scenario);
+    assert.equal(r.reply, legacy.reply, scenario);
+    assert.equal(r.next, legacy.next, scenario);
+  }
+});
+
+test('every tamper option in all five scenarios: no business-field edit produces "missing"; chip, record line, banner and reply agree', async () => {
+  const { tamperTargets, applyTamper, tamperVerdict, evidenceReply, caseRecordIds } = await import('../../src/lib/orbit/creditCase.js');
+  const SAYS = {
+    'confirmed-by-agency': /Agency X (also )?confirmed/,
+    'receipt-only': /Agency X received our file/,
+    missing: /waiting for a response from Agency X/,
+    rejected: /Agency X rejected our correction/,
+    contradictory: /Agency X sent two different answers/,
+    'reference-changed': /Agency X has sent a record about your entry\. We’re confirming it/,
+  };
+  for (const [scenario] of scenarios) {
+    const bundle = demoBundle(scenario);
+    for (const t of tamperTargets(bundle.chains)) {
+      const chains = applyTamper(bundle.chains, t.id);
+      const v = await verifyAll({ ...bundle, chains });
+      const a = assessEvidence({ chains }, v);
+      const { reply } = evidenceReply(a);
+      const where = `${scenario} ${t.id} (${t.field} ${t.from}→${t.to})`;
+      for (const agency of ['A', 'B']) {
+        const orgId = DEMO_ORGS[agency];
+        const st = a.agencies[agency].status;
+        const hasCaseRecords = caseRecordIds(chains[orgId] ?? []).length > 0;
+        assert.equal(st === 'missing', !hasCaseRecords, `${where}: Agency ${agency} ${st}`);
+        assert.match(reply, new RegExp(SAYS[st].source.replace('X', agency)), `${where}: reply contradicts Agency ${agency} ${st}: ${reply}`);
+        if (st !== 'missing') assert.doesNotMatch(reply, new RegExp(`waiting for a response from Agency ${agency}`), where);
+      }
+      // record line agrees with the banner: the edited record's own row says "changed since the time-stamp"
+      const verdict = tamperVerdict(bundle.chains, t.id, v);
+      if (['AGENCY_RECEIPT', 'AGENCY_OUTCOME'].includes(t.eventType)) {
+        const agency = t.orgId === DEMO_ORGS.A ? 'A' : 'B';
+        assert.equal(a.agencies[agency].recordState, 'changed-here', where);
+        assert.ok(verdict.text.includes(t.from) && verdict.text.includes(t.to), where);
+      }
+      // a reference edit on an agency record is the exception status, never something else
+      if (t.orgId !== DEMO_ORGS.lender && ['batchRef', 'itemRef'].includes(t.field)) {
+        assert.equal(a.agencies[t.orgId === DEMO_ORGS.A ? 'A' : 'B'].status, 'reference-changed', where);
+      }
+    }
+  }
+});
+
+test('the lender’s submission is found by identity: an item-reference edit is never "Correction not submitted"', async () => {
+  const { tamperTargets, applyTamper } = await import('../../src/lib/orbit/creditCase.js');
+  for (const [scenario] of scenarios) {
+    const bundle = demoBundle(scenario);
+    for (const t of tamperTargets(bundle.chains).filter((x) => x.eventType === 'CORRECTION_SUBMITTED')) {
+      const chains = applyTamper(bundle.chains, t.id);
+      const a = assessEvidence({ chains }, await verifyAll({ ...bundle, chains }));
+      for (const agency of ['A', 'B']) {
+        assert.equal(a.agencies[agency].submitted, true, `${scenario} ${t.id}`);
+        assert.ok(a.agencies[agency].outcomeTiming, `${scenario} ${t.id}`);
+      }
+      const agency = chains[t.orgId][t.blockIndex - 1].agencyId === DEMO_ORGS.A ? 'A' : 'B';
+      assert.equal(a.agencies[agency].submissionReferenceChanged, true, `${scenario} ${t.id}`);
+    }
+  }
+});
+
+test('UI: the fifth chip, and the reply comes from the evidence, not the scenario selector', () => {
+  const credit = readFileSync('src/app/apps/stea/orbit/CreditCase.js', 'utf8');
+  const css = readFileSync('src/app/apps/stea/orbit/orbit.module.css', 'utf8');
+  assert.match(credit, /'reference-changed': '\? Found, reference changed'/);
+  assert.match(credit, /evidenceReply\(/);
+  assert.match(css, /\.chip-reference-changed\s*\{/);
+});

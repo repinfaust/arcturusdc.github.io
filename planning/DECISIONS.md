@@ -3213,3 +3213,34 @@ stable identity (record ID and chain position), never by mutable business fields
 references). A record whose reference no longer matches its case is surfaced as an exception ("record
 found, reference changed or mismatched"), never as "no response". §6 also records the demo's known gap:
 its evidence *status* still classifies by batch and item reference.
+
+## 2026-12-20 — Orbit demo reconciles by record identity: "Found, reference changed" (D-SITE-112)
+
+David's decision (20 Dec), applying the principle in `ORBIT_COMMERCIAL_BUILD_SPEC.md` §6. Before this, the
+evidence status classified agency records by batch and item reference. After the B42 → B43 edit, Agency
+B's chip read "No record from the agency", although the record existed and its row said "changed since
+the time-stamp".
+
+- **Classification** (`creditCase.js` `assessEvidence`). Each agency's records for the case are found by
+  identity: record IDs for case CF-017 (`ev_cf017_…`, `caseRecordIds`) in that agency's own chain, at their
+  chain positions. References only confirm. If the agency's chain has no record for the case, the status is
+  `missing`. If any record's reference no longer matches (receipt: batch B42 and batch scope; outcome: item
+  C17 in batch B42), the status is `reference-changed`, ahead of the outcome-based statuses, because nothing
+  should be relied on until it is checked. Otherwise the statuses are unchanged. The lender's submission to
+  each agency is found by identity too; an edited item reference sets `submissionReferenceChanged` and the
+  row says so, instead of "Correction not submitted".
+- **Fifth chip:** "? Found, reference changed" (solid border with a heavy left edge, distinct from the
+  others). Next action: "Check the record's reference with Agency X before relying on it." Suggested reply:
+  "Agency X has sent a record about your entry. We're confirming it with them before we rely on it." It is
+  never "no response".
+- **Reply and next action come from the evidence** (`evidenceReply`), not from the scenario selector, so
+  they can't contradict the chips after an edit. Previously, in "Correction applied", editing Agency B's
+  outcome to rejected showed a "Rejected" chip while the reply still said Agency B confirmed. With nothing
+  edited, `evidenceReply` reproduces `caseReport`'s wording exactly for all five scenarios (tested).
+
+Tests (`credit.test.mjs`, all failing before the change): the B42 → B43 case; untouched wording equals the
+walkthrough's; every tamper option in all five scenarios, where no business-field edit (batch, item,
+outcome, date) produces "missing", the reply matches each agency's chip, the edited record's row says
+"changed since the time-stamp" and agrees with the banner, and a reference edit on an agency record always
+gives "Found, reference changed"; lender submissions found by identity; and the UI chip. Spec §6 no longer
+carries a known-gap note.

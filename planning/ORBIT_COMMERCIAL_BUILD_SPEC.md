@@ -380,7 +380,11 @@ since the time-stamp").
 - Test every status by editing each business field of each record and asserting the record never
   disappears into "missing".
 
-**Known gap in the demo (not fixed; demo only).** The demo's evidence *status* still classifies by
-`batchRef` and `itemRef` (`src/lib/orbit/creditCase.js` `assessEvidence`). After the B42 → B43 edit,
-Agency B's status still reads "No record from the agency", although the record line next to it says
-"changed since the time-stamp". Any real deployment must apply the principle above to the status itself.
+**The demo follows this principle (D-SITE-112, 20 Dec 2026).** `assessEvidence` finds each agency's
+records for the case by identity (record ID and chain position) and uses batch and item references only
+to confirm them. "No record from the agency" appears only when that agency's chain has no record for the
+case. A record whose reference no longer matches gives the fifth status, "Found, reference changed", with
+the next action "Check the record's reference with the agency before relying on it" and a suggested reply
+that says we are confirming the agency's record. The lender's submissions are found the same way. Tests
+edit every business field of every record in all five scenarios and check that none produces "missing",
+and that the chip, record line, banner and suggested reply agree.

@@ -99,6 +99,18 @@ export function creditDemoEvents(scenario) {
   return { scenario, caseRef: CASE_REF, orgs: DEMO_ORGS, payloads };
 }
 
+// Identity (spec §6): a record belongs to this case by its record ID and its place in its organisation's
+// chain, never by batch or item reference. References only confirm a match.
+const CASE_ID_PREFIX = `ev_${CASE_REF.toLowerCase().replace(/-/g, '')}_`;
+const CASE_RECORD_TYPES = new Set(['AGENCY_RECEIPT', 'AGENCY_OUTCOME']);
+/** IDs of the agency receipts and outcomes in a chain that belong to this case, in chain order. */
+export function caseRecordIds(events) {
+  return events.filter((e) => CASE_RECORD_TYPES.has(e.eventType) && typeof e.eventId === 'string' && e.eventId.startsWith(CASE_ID_PREFIX)).map((e) => e.eventId);
+}
+const referenceMatches = (e) => (e.eventType === 'AGENCY_RECEIPT'
+  ? e.batchRef === BATCH && e.scope === 'batch'
+  : e.itemRef === ITEM && e.batchRef === BATCH);
+
 const DAY_MS = 86_400_000;
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
@@ -163,17 +175,23 @@ export function assessEvidence({ chains }, verifications) {
   for (const agency of ['A', 'B']) {
     const orgId = DEMO_ORGS[agency];
     const own = (chains[orgId] ?? []).filter((e) => e.orgId === orgId && e.agencyId === orgId);
+    const ids = new Set(caseRecordIds(own));
+    const caseRecords = own.filter((e) => ids.has(e.eventId));
+    const mismatched = caseRecords.filter((e) => !referenceMatches(e));
     const outcomeEvents = own.filter((e) => e.eventType === 'AGENCY_OUTCOME' && e.itemRef === ITEM);
     const outcomes = outcomeEvents
       .map((e) => ({ outcome: e.outcome, reasonCode: e.reasonCode ?? null, occurredAt: e.occurredAt, recordRef: e.recordRef ?? null, blockIndex: e.blockIndex, integrity: blockOf(orgId, e) }));
     const receiptEvent = own.find((e) => e.eventType === 'AGENCY_RECEIPT' && e.batchRef === BATCH && e.scope === 'batch');
     const receipt = receiptEvent ? { occurredAt: receiptEvent.occurredAt, recordRef: receiptEvent.recordRef ?? null, blockIndex: receiptEvent.blockIndex, integrity: blockOf(orgId, receiptEvent) } : null;
     const distinct = new Set(outcomes.map((o) => o.outcome));
-    const status = distinct.size > 1 ? 'contradictory'
+    const status = caseRecords.length === 0 ? 'missing'
+      : mismatched.length ? 'reference-changed'
+      : distinct.size > 1 ? 'contradictory'
       : distinct.has('rejected') ? 'rejected'
         : distinct.has('applied') ? 'confirmed-by-agency'
           : receipt ? 'receipt-only' : 'missing';
-    const submission = lenderEvents.find((e) => e.eventType === 'CORRECTION_SUBMITTED' && e.itemRef === ITEM && e.agencyId === orgId);
+    // The lender's submission to this agency, found by identity; its references only confirm it.
+    const submission = lenderEvents.find((e) => e.eventType === 'CORRECTION_SUBMITTED' && e.agencyId === orgId && e.eventId?.startsWith(CASE_ID_PREFIX));
     const to = outcomes.length ? outcomes.map((o) => o.occurredAt).sort().at(-1) : CASE_AS_OF;
     agencies[agency] = {
       orgId,
@@ -187,6 +205,8 @@ export function assessEvidence({ chains }, verifications) {
       outcomes,
       receipt,
       submitted: !!submission,
+      submissionReferenceChanged: !!submission && (submission.itemRef !== ITEM || submission.batchRef !== BATCH),
+      mismatched: mismatched.map((e) => ({ recordRef: e.recordRef ?? null, blockIndex: e.blockIndex, batchRef: e.batchRef, itemRef: e.itemRef ?? null })),
       outcomeTiming: submission ? { from: submission.occurredAt, to, elapsed: daysBetween(submission.occurredAt, to), open: outcomes.length === 0 } : null,
     };
   }
@@ -259,4 +279,35 @@ export function tamperVerdict(originalChains, targetId, verifications) {
     ' This is what a quiet edit looks like.',
   ].join('');
   return { orgId: t.orgId, blockIndex: t.blockIndex, field: t.field, from: t.from, to: t.to, breaksNext, recordRef: t.recordRef, text };
+}
+
+/* Suggested reply and next action from the assessed evidence (spec §6), so they can never contradict the
+   chips. With nothing edited they reproduce caseReport's wording for every scenario. */
+function agencySentence(agency, status, alsoConfirmed) {
+  return {
+    'confirmed-by-agency': agency === 'A' ? 'Agency A confirmed the change.'
+      : `Agency ${agency} ${alsoConfirmed ? 'also ' : ''}confirmed the correction. We haven’t checked what appears on your reports yet.`,
+    'receipt-only': `Agency ${agency} received our file. We still need to check what happened to your entry.`,
+    missing: `We’re waiting for a response from Agency ${agency} about your entry.`,
+    rejected: `Agency ${agency} rejected our correction. We need to check the reference and send it again.`,
+    contradictory: `Agency ${agency} sent two different answers about your entry. We need to check which one is current.`,
+    'reference-changed': `Agency ${agency} has sent a record about your entry. We’re confirming it with them before we rely on it.`,
+  }[status];
+}
+function agencyAction(agency, a) {
+  return {
+    'receipt-only': 'Ask credit reporting to trace C17 in batch B42 and agree an update date with the customer.',
+    missing: 'Ask credit reporting to trace C17 in batch B42 and agree an update date with the customer.',
+    rejected: 'Credit reporting should check the account reference, resubmit and obtain an outcome for the new entry.',
+    contradictory: `Escalate ${a.outcomes.map((o) => o.recordRef).join(' and ')} to the reporting lead. Request a definitive response before closing the case.`,
+    'reference-changed': `Check the record’s reference with Agency ${agency} before relying on it.`,
+  }[a.status] ?? null;
+}
+export function evidenceReply(assessment) {
+  const { A, B } = assessment.agencies;
+  const reply = ['We corrected our record.', agencySentence('A', A.status, false),
+    agencySentence('B', B.status, A.status === 'confirmed-by-agency')].join(' ');
+  const actions = [...new Set([agencyAction('A', A), agencyAction('B', B)].filter(Boolean))];
+  const next = actions.length ? actions.join(' ') : 'Ask the handler to check the next report refresh before confirming what the customer can see.';
+  return { reply, next };
 }

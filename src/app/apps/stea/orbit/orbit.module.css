@@ -141,6 +141,7 @@
 .chip-missing { border-style: dotted }
 .chip-rejected { border-width: 2px }
 .chip-contradictory { border-style: double; border-width: 3px }
+.chip-reference-changed { border-style: solid; border-width: 1px 1px 1px 6px }
 
 .good { color: var(--ink) }
 .open, .bad { color: var(--accent-text) }
