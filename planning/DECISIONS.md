@@ -1,5 +1,20 @@
 # Decisions
 
+## 2026-11-12 — AssumeZero edition overviews (D-SITE-099)
+
+David requested a refresh of the English landing page and a companion page for the
+Ukrainian edition. Keep the English overview at `/apps/assumezero` and link to the
+Ukrainian overview at `/apps/assumezero/ukrainian-edition`. Both are static App
+Router pages and share a presentation. Copy reflects the v0.4 source checks,
+three answers, first-run comparison and replay behaviour, plus the Ukrainian
+edition's 16 illustrated practice cards and separate review forms.
+David asked for both overviews to omit sample post previews and introduce the
+game to first-time visitors without release-note framing.
+
+The Ukrainian overview explains the adult-review status and directs reviewers to
+contact Arcturus. D-SITE-098's direct game route remains unlinked and noindex.
+D-SITE-094's evidence standard applies to the page, catalogue and play metadata.
+
 ## 2026-11-12 — D-SITE-098 amendment: Ukrainian adult-review route live on production
 
 David hit the intended 404 at /apps/assumezero/ukraine on the live site and
@@ -2713,6 +2728,9 @@ rate must be reported alongside any result.
 
 Standing position unchanged: no bet until the project's end point and all five gates pass.
 Registration authorises nothing.
+
+## 2026-12-17 — Dialled rider measurement (D-SITE-100)
+David approved analytics first. Snapshot v2 separates timestamped records from GA4 exact-day active-user cohorts. Imported ride documents count as rides, never as visits. Latest setup save is a record, generic bike changes cannot prove foreground use. Missing bike dates stay unknown. A task with a service date is distinct from a service history entry. Independent GA4 Home loads, visible cards, taps, task completions and logs must not imply sequential drop-off. Preserve missing values. D-222 in the app preserves registered parameter case. Existing workspace, snapshot, auth and consent boundaries remain. No raw account identifiers in GA4, no new infrastructure or backfill. Real cohorts require an authorised refresh after deployment.
 
 ## 2026-12-17 — Orbit credit correction walkthrough and sandbox hardening (D-SITE-101)
 

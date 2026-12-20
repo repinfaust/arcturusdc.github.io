@@ -3,7 +3,7 @@ import { BetaAnalyticsDataClient } from '@google-analytics/data';
 import { getDialledMtbAdmin } from '@/lib/dialledMtbAdmin';
 
 const SNAPSHOT_COLLECTION = 'dashboardSnapshots';
-const SNAPSHOT_SCHEMA_VERSION = 1;
+const SNAPSHOT_SCHEMA_VERSION = 2;
 const GA4_LAUNCH_DATE = '2026-05-01';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -29,7 +29,9 @@ const FUNNEL_STAGES = [
 // of same-name-different-thing ambiguity that leads to the wrong dimension
 // being queried or read in reports.
 const MAINTENANCE_FUNNEL_EVENTS = [
-  { stage: 'shown', eventName: 'home_due_tasks_card_shown', label: 'Due-tasks card shown' },
+  { stage: 'shown', eventName: 'home_due_tasks_card_shown', label: 'Home loads (including no bike)' },
+  { stage: 'visible', eventName: 'home_maintenance_card_visible', label: 'Card visible (new builds)' },
+  { stage: 'completed', eventName: 'maintenance_complete', label: 'Individual tasks completed' },
   { stage: 'tapped', eventName: 'home_due_tasks_card_tapped', label: 'Card tapped' },
   { stage: 'viewed', eventName: 'maintenance_tab_viewed', label: 'Maintenance tab viewed' },
   { stage: 'logged', eventName: ['maintenance_create', 'service_logged'], label: 'Maintenance logged' },
@@ -45,10 +47,15 @@ function buildDueCountBreakdown(rows) {
     return { available: false, buckets: [], noActiveBikeCount: 0, totalShown: 0 };
   }
   let noActiveBikeCount = 0;
+  let unknown = 0;
   let totalShown = 0;
   const withBike = new Map();
   for (const row of rows) {
     totalShown += row.count;
+    if (row.hasActiveBike == null || (row.hasActiveBike && !Number.isFinite(row.dueCount))) {
+      unknown += row.count;
+      continue;
+    }
     if (!row.hasActiveBike) {
       noActiveBikeCount += row.count;
       continue;
@@ -60,7 +67,9 @@ function buildDueCountBreakdown(rows) {
   const buckets = bucketOrder
     .filter((key) => withBike.has(key))
     .map((key) => ({ label: key === '0' ? '0 due' : `${key} due`, count: withBike.get(key) }));
-  return { available: true, buckets, noActiveBikeCount, totalShown };
+  if (unknown) buckets.push({ label: 'Unknown / missing dimensions', count: unknown });
+  if (noActiveBikeCount) buckets.push({ label: 'No active bike', count: noActiveBikeCount });
+  return { available: true, buckets, noActiveBikeCount, unknown, totalShown };
 }
 
 function buildNavSourceBreakdown(rows) {
@@ -107,20 +116,19 @@ export const METRIC_DEFINITIONS = `
 - registeredUsers: count of user profile documents.
 - premiumUsers: users whose RevenueCat-mirrored subscription.isPremium is true right now (churned users count as free).
 - bikeProfiles: bikes not archived; bikeProfilesArchived counted separately.
-- Funnel stages (distinct users, not sequential-gated): registered; bikeCreated = owns >=1 bike (incl. archived); setupComplete = >=1 bike with suspension/tyre setup data saved; stravaConnected = Strava OAuth connection exists; premium; rideLogged = >=1 ride document; maintenance = >=1 logged service event (a completed/recorded service, not an auto-generated schedule task).
+- Funnel stages (distinct users, not sequential-gated): registered; bikeCreated = owns >=1 bike (incl. archived); setupComplete = >=1 bike with numeric recommended front pressure (same baseline rule as the app checklist); stravaConnected = Strava OAuth connection exists; premium; rideLogged = >=1 ride document; maintenance = >=1 logged service event (a completed/recorded service, not an auto-generated schedule task).
 - aiConversations: AI advisor/insight exchanges (aiInsights docs + advisor chat history docs).
-- lastActiveAt (per user): most recent createdAt across their rides, AI exchanges, maintenance entries and bikes. Deliberate in-app actions only.
-- active7d / active30d: lastActiveAt within 7 / 30 days of the snapshot generatedAt. neverActive: no qualifying action ever.
-- events30d (per user): rides + AI exchanges + maintenance entries created in the last 30 days.
+- Schema 2 lastActiveAt is a recorded-action proxy using manual ride creation, bike creation, latest saved setup, recorded service entries and AI. Imported rides and generic updatedAt never prove a visit. Earlier snapshots included imported rides. No timestamp is not evidence of inactivity.
+- active7d / active30d count accounts with these timestamps in the rolling window. events30d counts the available timestamps, not full edit history. GA4 retention is separate and consent-dependent.
 - daysToFirstBike: whole days between user signup and their earliest bike creation.
 - ga4 section: aggregate Google Analytics data (sessions, active users, event counts). It cannot be split by free vs premium.
 - ga4.countryActiveUsers: lifetime GA4 active-user observations grouped by country. The client merges duplicate country labels and normalizes the rows into a 100% distribution; it must not present these observations as registered-rider counts. Country is aggregate analytics geography, not a Firestore profile field; anonymous/pre-registration activity is included, the same person may count in more than one country over the period, analytics-consent/thresholding applies, and internal accounts cannot be removed because GA4 is not joined to Firebase users. City is deliberately not queried or reported.
 - trends.registrations: cumulative registered users over time, derived from each user's createdAt (accurate for the full lifetime).
 - trends.premiumVsFree: daily registered/premium/free counts taken from stored daily dashboard snapshots. Premium start dates are not recorded anywhere, so this history only exists from the first stored snapshot onward and grows one point per day. Never extrapolate premium status backwards.
-- trends.bikeAdoption: cumulative % of *currently free* users with >=1 bike over time, derived from each user's own createdAt/firstBikeAt (accurate for the full lifetime, unlike premium history). Scoped to today's free users only — anyone who is premium today is excluded from this line entirely, even for dates before they upgraded, so upgrading never causes the line to drop.
+- trends.bikeAdoption: cumulative % of *currently free* users with >=1 bike over time, derived from each user's own createdAt/firstBikeAt (only known bike dates contribute to the numerator). Scoped to today's free users only — anyone who is premium today is excluded from this line entirely, even for dates before they upgraded, so upgrading never causes the line to drop.
 - distributions section: how bikes/rides/maintenanceEntries/aiConversations counts are spread across all riders (bucketed histograms + min/median/mean/p90/max), independent of free vs premium. Shows whether usage is concentrated in a few power users or spread evenly.
 - onboarding.bikesCreatedLast30d: platform-wide count of users whose first bike was created in the last 30 days. Used alongside GA4's empty_garage_prompt_shown/_dismissed/_cta_tapped events as a correlational read on the home-screen empty-garage prompt — GA4 events cannot be joined to individual users here, so this is not per-tapper attribution.
-- maintenanceEngagementFunnel: GA4 event counts (lifetime + last 30d) for the Home "N maintenance tasks due" card's engagement path, in order: shown (card rendered, fires even with 0 due tasks or no active bike) -> tapped (card pressed) -> viewed (arrived at the maintenance tab specifically via that card, navSource=home_due_card) -> logged (maintenance_create or service_logged fired). Counts only per stage, not a per-user sequential funnel. dueCountBreakdown splits "shown" events by how many tasks were actually due (bucketed 0 / 1-2 / 3-5 / 6+, active-bike shown events only) plus a separate noActiveBikeCount for shown events fired with no active bike at all. navSourceBreakdown splits "viewed" events by arrival path (home_due_card vs bottom-nav/unknown). Both breakdowns use GA4 custom event-scoped dimensions (dueCount, hasActiveBike, navSource) registered 2026-07-14 — no backfill, so only events logged after that date carry values; early/renamed events may show as "(not set)".
+- maintenanceEngagementFunnel contains independent GA4 counts. Legacy shown events count Home loads, not visibility. Single task completions differ from service history entries. Unknown dimensions and nav sources cannot be attributed. Never infer a conversion rate from these totals.
 `.trim();
 
 function toIso(value) {
@@ -294,17 +302,24 @@ export function buildSnapshot(raw, { generatedAt = new Date().toISOString(), tri
     const firstBikeAt = minIso(...bikeCreatedTimes);
     const lastRideAt = maxIso(...rides.map((ride) => toIso(ride.createdAt)));
     const lastAiAt = maxIso(...ai.map((item) => toIso(item.createdAt)));
-    const lastMaintenanceAt = maxIso(...maintenance.map((item) => toIso(item.createdAt)));
-    const lastActiveAt = maxIso(lastRideAt, lastAiAt, lastMaintenanceAt, maxIso(...bikeCreatedTimes));
+
+    // Task completion updates a mutable counter, not necessarily a service-history entry.
+    // Keep its latest known date separate: historical service dates are not visit dates.
+    const lastServiceDate = maxIso(...tasks.map(task => toIso(task.lastServicedAt)));
+    const actionTimes = [
+      ...bikeCreatedTimes,
+      ...bikes.map(b => toIso(b.setupData?.updatedAt)),
+      ...rides.filter(r => r.source === 'manual').map(r => toIso(r.createdAt)),
+      ...ai.map(a => toIso(a.createdAt)), ...maintenance.map(m => toIso(m.createdAt)),
+    ].filter(time => time && time <= generatedAt);
+    const lastActiveAt = maxIso(...actionTimes);
 
     let daysToFirstBike = null;
-    if (createdAt && firstBikeAt) {
+    if (createdAt && firstBikeAt && firstBikeAt >= createdAt && bikeCreatedTimes.length === bikes.length) {
       daysToFirstBike = Math.max(0, Math.floor((new Date(firstBikeAt) - new Date(createdAt)) / DAY_MS));
     }
 
-    const events30d = [...rides, ...ai, ...maintenance]
-      .map((item) => toIso(item.createdAt))
-      .filter((time) => time && time >= cutoff30d).length;
+    const events30d = new Set(actionTimes.filter(time => time >= cutoff30d)).size;
 
     const flagsDoc = flagsByUid.get(uid) || {};
     const labsFlags = Object.entries(flagsDoc)
@@ -317,18 +332,19 @@ export function buildSnapshot(raw, { generatedAt = new Date().toISOString(), tri
       isPremium,
       bikes: bikes.length,
       bikesArchived: bikes.filter((bike) => bike.isArchived === true).length,
-      bikesWithSetup: bikes.filter((bike) => bike.setupData != null).length,
+      bikesWithSetup: bikes.filter((bike) => Number.isFinite(bike.setupData?.recommendedFrontPsi)).length,
       rides: rides.length,
       ridesBySource,
       lastRideAt,
       maintenanceEntries: maintenance.length,
+      lastServiceDate,
       maintenanceDue: tasks.filter((task) => task.isDue === true).length,
       stravaConnected: stravaUids.has(uid) || userDoc.stravaConnected === true,
       aiConversations: ai.length,
       lastAiAt,
       feedback: feedbackItems.length,
       labsFlags,
-      firstBikeAt,
+      firstBikeAt: daysToFirstBike == null ? null : firstBikeAt,
       daysToFirstBike,
       lastActiveAt,
       events30d,
@@ -383,6 +399,7 @@ export function buildSnapshot(raw, { generatedAt = new Date().toISOString(), tri
     { feature: 'rideLoggedStrava', label: 'Rides — Strava', test: (row) => row.ridesBySource.strava > 0, events: (row) => row.ridesBySource.strava },
     { feature: 'rideLoggedHealth', label: 'Rides — Health', test: (row) => row.ridesBySource.health > 0, events: (row) => row.ridesBySource.health },
     { feature: 'stravaConnected', label: 'Strava connected', test: (row) => row.stravaConnected, events: (row) => (row.stravaConnected ? 1 : 0) },
+    { feature: 'serviceDate', label: 'Service date on record (accounts)', test: row => !!row.lastServiceDate, events: row => Number(!!row.lastServiceDate) },
     { feature: 'maintenanceLogged', label: 'Maintenance logged', test: (row) => row.maintenanceEntries > 0, events: (row) => row.maintenanceEntries },
     { feature: 'aiAdvisorUsed', label: 'AI advisor used', test: (row) => row.aiConversations > 0, events: (row) => row.aiConversations },
     { feature: 'feedbackSent', label: 'Feedback sent', test: (row) => row.feedback > 0, events: (row) => row.feedback },
@@ -416,11 +433,12 @@ export function buildSnapshot(raw, { generatedAt = new Date().toISOString(), tri
     };
   }
 
-  const timeToFirstBike = { sameDay: 0, d1to3: 0, d4to7: 0, d8plus: 0, never: 0 };
+  const timeToFirstBike = { sameDay: 0, d1to3: 0, d4to7: 0, d8plus: 0, never: 0, unknown: 0 };
   const daysToBikeValues = [];
   for (const row of userRows) {
     if (row.daysToFirstBike == null) {
-      timeToFirstBike.never += 1;
+      if (row.bikes > 0) timeToFirstBike.unknown += 1;
+      else timeToFirstBike.never += 1;
       continue;
     }
     daysToBikeValues.push(row.daysToFirstBike);
@@ -613,6 +631,35 @@ function readGa4Credentials() {
   return JSON.parse(jsonString);
 }
 
+export function parseBikeFlag(value) {
+  if (['1', 'true'].includes(value)) return true;
+  if (['0', 'false'].includes(value)) return false;
+  return null;
+}
+
+// GA4 day cohorts have a single acquisition date. Keep a full 30 days of
+// follow-up plus two processing days. Missing rows are not zero returns.
+export async function fetchRetention(client, property, now = new Date()) {
+  const dates = Array.from({ length: 7 }, (_, i) =>
+    new Date(now.getTime() - (39 - i) * DAY_MS).toISOString().slice(0, 10));
+  const cohorts = dates.map((day, i) => ({
+    name: 'day' + i, dimension: 'firstSessionDate', dateRange: { startDate: day, endDate: day },
+  }));
+  const [report] = await client.runReport({
+    property, dimensions: [{ name: 'cohort' }, { name: 'cohortNthDay' }],
+    metrics: [{ name: 'cohortActiveUsers' }, { name: 'cohortTotalUsers' }],
+    cohortSpec: { cohorts, cohortsRange: { granularity: 'DAILY', startOffset: 0, endOffset: 30 } },
+    keepEmptyRows: true,
+  });
+  const rows = report.rows || [];
+  const days = [1, 7, 14, 30].map(day => {
+    const entries = rows.filter(row => Number(row.dimensionValues[1].value) === day);
+    const count = index => entries.reduce((sum, row) => sum + Number(row.metricValues[index].value), 0);
+    return { day, active: count(0), total: count(1), reported: entries.length };
+  });
+  return { start: dates[0], end: dates[6], days, thresholded: !!report.metadata?.subjectToThresholding };
+}
+
 async function fetchGa4Metrics() {
   const propertyId = process.env.DIALLED_MTB_GA4_PROPERTY_ID;
   if (!propertyId) return { error: 'DIALLED_MTB_GA4_PROPERTY_ID is not set.' };
@@ -627,7 +674,7 @@ async function fetchGa4Metrics() {
     });
     const property = `properties/${propertyId}`;
 
-    const [lifetime, last30, dailySessions, eventsLifetime, events30, dueCountByBike, navSourceCounts, countriesLifetime] = await Promise.all([
+    const [lifetime, last30, dailySessions, eventsLifetime, events30, dueCountByBike, navSourceCounts, countriesLifetime, screens] = await Promise.all([
       client.runReport({
         property,
         dateRanges: [{ startDate: GA4_LAUNCH_DATE, endDate: 'today' }],
@@ -635,12 +682,12 @@ async function fetchGa4Metrics() {
       }),
       client.runReport({
         property,
-        dateRanges: [{ startDate: '30daysAgo', endDate: 'today' }],
+        dateRanges: [{ startDate: '30daysAgo', endDate: 'yesterday' }],
         metrics: [{ name: 'sessions' }, { name: 'activeUsers' }],
       }),
       client.runReport({
         property,
-        dateRanges: [{ startDate: '30daysAgo', endDate: 'today' }],
+        dateRanges: [{ startDate: '30daysAgo', endDate: 'yesterday' }],
         dimensions: [{ name: 'date' }],
         metrics: [{ name: 'sessions' }],
         orderBys: [{ dimension: { dimensionName: 'date' } }],
@@ -649,15 +696,15 @@ async function fetchGa4Metrics() {
         property,
         dateRanges: [{ startDate: GA4_LAUNCH_DATE, endDate: 'today' }],
         dimensions: [{ name: 'eventName' }],
-        metrics: [{ name: 'eventCount' }],
-        limit: 100,
+        metrics: [{ name: 'eventCount' }, { name: 'totalUsers' }],
+        limit: 1000,
       }),
       client.runReport({
         property,
-        dateRanges: [{ startDate: '30daysAgo', endDate: 'today' }],
+        dateRanges: [{ startDate: '30daysAgo', endDate: 'yesterday' }],
         dimensions: [{ name: 'eventName' }],
-        metrics: [{ name: 'eventCount' }],
-        limit: 100,
+        metrics: [{ name: 'eventCount' }, { name: 'totalUsers' }],
+        limit: 1000,
       }),
       // D-153 breakdowns — GA4 custom event-scoped dimensions, registered 2026-07-14.
       // No backfill: only events logged after registration carry these values, so
@@ -690,6 +737,18 @@ async function fetchGa4Metrics() {
         orderBys: [{ metric: { metricName: 'activeUsers' }, desc: true }],
         limit: 50,
       }),
+      client.runReport({
+        property,
+        dateRanges: [{ startDate: '30daysAgo', endDate: 'yesterday' }],
+        dimensions: [{ name: 'unifiedScreenName' }],
+        metrics: [{ name: 'screenPageViews' }, { name: 'totalUsers' }],
+        dimensionFilter: { filter: { fieldName: 'unifiedScreenName', inListFilter: {
+          values: ['setup', 'quick_setup', 'bike_detail', 'maintenance_list', 'service_history', 'ride_form'],
+        } } },
+      }).catch(error => {
+        console.warn('[dialled-dashboard] GA4 screen report failed', error.message);
+        return null;
+      }),
     ]);
 
     const metricValue = (report, index = 0) =>
@@ -699,9 +758,12 @@ async function fetchGa4Metrics() {
       (events30[0]?.rows || []).map((row) => [row.dimensionValues[0].value, Number(row.metricValues[0].value)]),
     );
 
+    const users30Map = new Map(
+      (events30[0]?.rows || []).map(row => [row.dimensionValues[0].value, Number(row.metricValues[1].value)]),
+    );
     const shownByDueCountAndBike = (dueCountByBike[0]?.rows || []).map((row) => ({
-      dueCount: Number(row.dimensionValues[0].value),
-      hasActiveBike: row.dimensionValues[1].value === 'true',
+      dueCount: /^\d+$/.test(row.dimensionValues[0].value) ? Number(row.dimensionValues[0].value) : null,
+      hasActiveBike: parseBikeFlag(row.dimensionValues[1].value),
       count: Number(row.metricValues[0].value),
     }));
 
@@ -711,6 +773,14 @@ async function fetchGa4Metrics() {
     }));
 
     return {
+      screens: screens ? (screens[0].rows || []).map(row => ({
+        name: row.dimensionValues[0].value, views: Number(row.metricValues[0].value),
+        users: Number(row.metricValues[1].value),
+      })) : null,
+      retention: await fetchRetention(client, property).catch(error => {
+        console.warn('[dialled-dashboard] GA4 retention failed', error.message);
+        return { error: 'Cohort report unavailable. Check the dashboard server log.' };
+      }),
       sessionsLifetime: metricValue(lifetime, 0),
       activeUsersLifetime: metricValue(lifetime, 1),
       sessions30d: metricValue(last30, 0),
@@ -724,6 +794,7 @@ async function fetchGa4Metrics() {
           eventName: row.dimensionValues[0].value,
           lifetime: Number(row.metricValues[0].value),
           last30d: events30Map.get(row.dimensionValues[0].value) || 0,
+          users30d: users30Map.get(row.dimensionValues[0].value) ?? null,
         }))
         .sort((a, b) => b.lifetime - a.lifetime),
       shownByDueCountAndBike,

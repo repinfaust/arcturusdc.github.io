@@ -1,9 +1,9 @@
 export const metadata = {
   title: 'TruthNet · Play the Demo · AssumeZero',
-  description: 'Play the AssumeZero TruthNet feed — a swipe game that teaches children to spot AI fakes, clickbait and engineered feelings. A v0.3 browser prototype by Arcturus Digital Consulting.',
+  description: 'Play TruthNet v0.4. Read a fictional post, check the source, and decide whether the evidence supports the claim.',
   openGraph: {
     title: 'TruthNet · Play the Demo · AssumeZero',
-    description: 'Real, or made to fool you? Swipe the feed, get caught, learn the trick. A v0.3 prototype by Arcturus Digital Consulting.',
+    description: 'Check the source and choose REAL, FAKE or CAN’T TELL. A v0.4 browser prototype by Arcturus Digital Consulting.',
     url: 'https://www.arcturusdc.com/apps/assumezero/play',
     siteName: 'Arcturus Digital Consulting',
     type: 'website',
@@ -11,7 +11,7 @@ export const metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'TruthNet · Play the Demo · AssumeZero',
-    description: 'Real, or made to fool you? Swipe the feed, get caught, learn the trick.',
+    description: 'Check the source and choose REAL, FAKE or CAN’T TELL.',
   },
 };
 
@@ -85,7 +85,7 @@ body:has(#tn-game-page) { overflow: hidden !important; }
 <div class="tn-nav">
   <a href="/" class="tn-logo"><b>Arcturus</b> Digital Consulting</a>
   <div class="tn-right">
-    <div class="tn-badge">v0.3 PROTOTYPE</div>
+    <div class="tn-badge">v0.4 PROTOTYPE</div>
     <a href="/apps/assumezero" class="tn-back">← About AssumeZero</a>
   </div>
 </div>
