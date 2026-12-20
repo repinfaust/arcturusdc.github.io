@@ -347,3 +347,40 @@ They have 40 seconds and are sceptical of AI-written marketing.
   - what a signed-out visitor can now do;
   - what each claim on the page is backed by;
   - anything left unverified.
+
+## 6. Design principle for any real deployment: reconcile by identity, never by business fields
+
+Added 20 Dec 2026 (David), following D-SITE-111.
+
+**Principle.** Reconciliation matches records by stable identity: the record's ID and its position in
+its organisation's chain (`eventId`, `orgId`, `blockIndex`, with `eventHash` and the link). It never
+matches by mutable business fields such as batch, item or account references (`batchRef`, `itemRef`,
+`caseRef`, account numbers).
+
+**Consequence.** A record whose reference no longer matches its case is surfaced as an exception:
+"record found, reference changed or mismatched". It is never treated as "no response". Absence means
+that no record exists in that organisation's chain for the case. A record that exists, whatever its
+reference now says, is never absence.
+
+**Why: the B42 → B43 finding (D-SITE-111).** In the public demo, changing Agency B's receipt from batch
+B42 to B43 made the call-preparation row say "No record from the agency", with no change flagged. The
+row found records by matching the batch and item references, so an edit to exactly the matched field
+removed the record from view. A quiet edit turned an awkward reply into apparent silence. That is the
+outcome the evidence is meant to prevent, and in a dispute "no response" and "response with a changed
+reference" call for different actions. The all-scenario tamper test caught it. The fix made each row
+cover every record declared for it, whatever its content, so the edit is now flagged ("Record: changed
+since the time-stamp").
+
+**How to apply it in a real build:**
+- Key reconciliation on record identity and chain position. Use business references only to *propose*
+  a match, and show any disagreement between identity and reference as an exception for a person to
+  resolve.
+- Give "found, reference changed or mismatched" its own status, distinct from confirmed, receipt only,
+  rejected, contradictory and missing, with its own next action.
+- Test every status by editing each business field of each record and asserting the record never
+  disappears into "missing".
+
+**Known gap in the demo (not fixed; demo only).** The demo's evidence *status* still classifies by
+`batchRef` and `itemRef` (`src/lib/orbit/creditCase.js` `assessEvidence`). After the B42 → B43 edit,
+Agency B's status still reads "No record from the agency", although the record line next to it says
+"changed since the time-stamp". Any real deployment must apply the principle above to the status itself.

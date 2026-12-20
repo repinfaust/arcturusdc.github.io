@@ -3206,3 +3206,10 @@ all five scenarios: "changed" appears exactly where a record was edited, submiss
 agency's row, and the direction phrases are correct. The new assertions failed against the code before
 this fix. Screenshots at 390 and 1440 with a tamper active, plus the call-preparation panel, are in the
 same folder.
+
+**Design principle recorded (David, 20 Dec).** The B42 → B43 finding is now a design principle for any
+real deployment, in `planning/ORBIT_COMMERCIAL_BUILD_SPEC.md` §6. Reconciliation matches records by
+stable identity (record ID and chain position), never by mutable business fields (batch, item or account
+references). A record whose reference no longer matches its case is surfaced as an exception ("record
+found, reference changed or mismatched"), never as "no response". §6 also records the demo's known gap:
+its evidence *status* still classifies by batch and item reference.
