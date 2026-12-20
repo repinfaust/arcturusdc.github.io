@@ -3308,3 +3308,19 @@ After the fix, `npm run test:rules`: 2 suites passed, 20 tests passed.
 
 **Not changed, flagged:** `storage.rules` has the same pattern (`token.superadmin` and `token.email` at
 lines 18–20, 31 and 33). This change was scoped to `firestore.rules`.
+
+## 2026-12-20 — Jest: emulator suites run only under test:rules (D-SITE-114)
+
+`npm run dashboard:test` runs every `*.test.(ts|tsx|js)` under `__tests__/`, which included the
+Firestore-emulator suites (`firestore.rules.test.js` and, since D-SITE-113,
+`firestore.rules.sparse.test.js`). Without an emulator they fail with "The host and port of the
+firestore emulator must be specified". On `main` it failed with 2 suites and 20 tests, all from those
+files (14 before D-SITE-113 added the sparse suite).
+
+`jest.config.cjs` now has `testPathIgnorePatterns` excluding `__tests__/firestore.rules*.test.js`.
+`npm run test:rules` (`jest.rules.config.js`, which starts the emulator) stays the only place they run.
+A guard test, `__tests__/unit/emulatorSuitesExcluded.test.js`, checks that every suite matched by
+`jest.rules.config.js` exists and is excluded from `dashboard:test`, so a future emulator suite can't
+break it again. The guard failed before the exclusion.
+
+After: `dashboard:test` 7 suites passed, 15 tests passed; `test:rules` 2 suites passed, 20 tests passed.

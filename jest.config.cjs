@@ -25,6 +25,9 @@ module.exports = {
   testEnvironment: 'node',
   passWithNoTests: true,
   testMatch: ['<rootDir>/__tests__/**/*.test.@(ts|tsx|js)'],
+  // Firestore-emulator suites run only under `npm run test:rules` (jest.rules.config.js), which starts
+  // the emulator (D-SITE-114).
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/__tests__/firestore\\.rules(\\.[a-z]+)?\\.test\\.js$'],
   moduleFileExtensions: ['ts', 'tsx', 'js', 'json'],
   modulePathIgnorePatterns: [
     '<rootDir>/.next',
