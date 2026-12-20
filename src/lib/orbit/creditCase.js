@@ -112,8 +112,9 @@ export function integrityLabel(block) {
   if (block.integrity === 'failed') return 'cant-confirm';
   return block.integrity;
 }
-const LABEL_ORDER = ['fails', 'cant-confirm', 'after-last-anchor', 'anchored'];
-const worstLabel = (labels) => (labels.length ? LABEL_ORDER.find((l) => labels.includes(l)) : null);
+// Record states shown in call preparation use the tamper table's detection language (D-SITE-111).
+const STATE_ORDER = ['changed-here', 'after-change', 'not-covered', 'not-yet-covered', 'covered'];
+const worstState = (states) => (states.length ? STATE_ORDER.find((st) => states.includes(st)) : null);
 
 function worstIntegrity(list) {
   if (!list.length) return null;
@@ -130,7 +131,14 @@ function worstIntegrity(list) {
 export function assessEvidence({ chains }, verifications) {
   const blockRecord = (orgId, e) => verifications[orgId]?.blocks.find((b) => b.blockIndex === e.blockIndex);
   const blockOf = (orgId, e) => blockRecord(orgId, e)?.integrity ?? 'failed';
-  const labelOf = (orgId, e) => integrityLabel(blockRecord(orgId, e));
+  // A record's state for call preparation, with direction: 'not-covered' sits before the edited block
+  // ("a later record was changed"), 'after-change' after it ("an earlier record was changed").
+  const labelOf = (orgId, e) => {
+    const st = detectionState(blockRecord(orgId, e));
+    if (st !== 'not-covered' && st !== 'link-broken') return st;
+    const changed = verifications[orgId]?.blocks.find((b) => !b.hash)?.blockIndex;
+    return changed !== undefined && e.blockIndex < changed ? 'not-covered' : 'after-change';
+  };
   const lender = DEMO_ORGS.lender;
   const lenderEvents = chains[lender] ?? [];
 
@@ -171,7 +179,11 @@ export function assessEvidence({ chains }, verifications) {
       orgId,
       status,
       integrity: worstIntegrity([...outcomes.map((o) => o.integrity), ...(receipt ? [receipt.integrity] : [])]),
-      recordState: worstLabel([...outcomeEvents.map((e) => labelOf(orgId, e)), ...(receiptEvent ? [labelOf(orgId, receiptEvent)] : [])]),
+      // Every record declared for this row, whatever its content now says, so an edit can't hide itself
+      recordState: worstState([
+        ...own.filter((e) => e.eventType === 'AGENCY_RECEIPT' || e.eventType === 'AGENCY_OUTCOME').map((e) => labelOf(orgId, e)),
+        ...lenderEvents.filter((e) => e.eventType === 'CORRECTION_SUBMITTED' && e.agencyId === orgId).map((e) => labelOf(lender, e)),
+      ]),
       outcomes,
       receipt,
       submitted: !!submission,

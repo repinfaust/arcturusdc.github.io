@@ -130,7 +130,7 @@ test('CP26/7 clock: from the agency referral to the lender response; agency outc
   assert.equal(RESPONSE_WINDOW.label, 'proposed in FCA CP26/7; final rules pending (FCA update expected 2027)');
   const applied = demoBundle('applied');
   const a = assessEvidence(applied, await verifyAll(applied));
-  assert.deepEqual(a.response, { referredBy: 'B', disputeRef: 'R30', from: '2026-10-30', to: '2026-11-05', elapsed: 6, open: false, withinWindow: true, responseCode: 'amended', integrity: 'anchored', records: { referral: 'anchored', reply: 'anchored' } });
+  assert.deepEqual(a.response, { referredBy: 'B', disputeRef: 'R30', from: '2026-10-30', to: '2026-11-05', elapsed: 6, open: false, withinWindow: true, responseCode: 'amended', integrity: 'anchored', records: { referral: 'covered', reply: 'covered' } });
   assert.deepEqual(a.agencies.A.outcomeTiming, { from: '2026-11-05', to: '2026-11-06', elapsed: 1, open: false });
   assert.deepEqual(a.agencies.B.outcomeTiming, { from: '2026-11-05', to: '2026-11-07', elapsed: 2, open: false });
   assert.ok(!('withinWindow' in a.agencies.B.outcomeTiming), 'no deadline on agency outcomes');
@@ -201,9 +201,9 @@ test('tampering Agency B blames Agency B’s changed and broken blocks, says "ca
   const v = await verifyAll({ ...bundle, chains });
   assert.deepEqual(v[DEMO_ORGS.B].blocks.map(integrityLabel), ['cant-confirm', 'cant-confirm', 'fails', 'fails']);
   const a = assessEvidence({ chains }, v);
-  assert.deepEqual(a.response.records, { referral: 'cant-confirm', reply: 'anchored' });
-  assert.equal(a.agencies.B.recordState, 'fails');
-  assert.equal(a.agencies.A.recordState, 'anchored');
+  assert.deepEqual(a.response.records, { referral: 'not-covered', reply: 'covered' });
+  assert.equal(a.agencies.B.recordState, 'changed-here');
+  assert.equal(a.agencies.A.recordState, 'covered');
 });
 
 test('every scenario, every tamper target: the changed block "fails"; no block that passes hash and link is ever "fails"; our reply is flagged only when the lender chain changed', async () => {
@@ -223,8 +223,31 @@ test('every scenario, every tamper target: the changed block "fails"; no block t
       }
       const a = assessEvidence({ chains }, v);
       const lenderChanged = t.orgId === DEMO_ORGS.lender;
-      if (!lenderChanged) assert.equal(a.response.records.reply, 'anchored', `${scenario} ${t.id}: our reply wrongly flagged`);
-      if (t.orgId !== DEMO_ORGS.B) assert.equal(a.response.records.referral, 'anchored', `${scenario} ${t.id}: referral wrongly flagged`);
+      if (!lenderChanged) assert.equal(a.response.records.reply, 'covered', `${scenario} ${t.id}: our reply wrongly flagged`);
+      if (t.orgId !== DEMO_ORGS.B) assert.equal(a.response.records.referral, 'covered', `${scenario} ${t.id}: referral wrongly flagged`);
+      // "changed since the time-stamp" only for the record actually edited
+      for (const agency of ['A', 'B']) {
+        const st = a.agencies[agency].recordState;
+        const edited = (t.orgId === DEMO_ORGS[agency] && ['AGENCY_RECEIPT', 'AGENCY_OUTCOME'].includes(t.eventType))
+          || (t.eventType === 'CORRECTION_SUBMITTED' && bundle.chains[t.orgId][t.blockIndex - 1].agencyId === DEMO_ORGS[agency]);
+        assert.equal(st === 'changed-here', edited, `${scenario} ${t.id}: Agency ${agency} row ${st}`);
+      }
+      if (t.eventType === 'LENDER_RESPONDED') assert.equal(a.response.records.reply, 'changed-here', `${scenario} ${t.id}`);
+      // Lender submissions count towards that agency's row, whatever their item reference now says
+      if (t.eventType === 'CORRECTION_SUBMITTED') {
+        const agency = Object.keys(DEMO_ORGS).find((k) => k !== 'lender' && DEMO_ORGS[k] === bundle.chains[t.orgId][t.blockIndex - 1].agencyId);
+        assert.equal(a.agencies[agency].recordState, 'changed-here', `${scenario} ${t.id}: submission edit`);
+      }
+      // Direction: "a later record was changed" only before the edit; "an earlier record" only after it
+      const dir = (orgId, blockIndex, st) => {
+        if (st === 'not-covered') assert.ok(orgId === t.orgId && blockIndex < t.blockIndex, `${scenario} ${t.id}: ${orgId}#${blockIndex} not-covered`);
+        if (st === 'after-change') assert.ok(orgId === t.orgId && blockIndex > t.blockIndex, `${scenario} ${t.id}: ${orgId}#${blockIndex} after-change`);
+      };
+      const ref = bundle.chains[DEMO_ORGS.B].find((e) => e.eventType === 'DISPUTE_REFERRED');
+      const rep = bundle.chains[DEMO_ORGS.lender].find((e) => e.eventType === 'LENDER_RESPONDED');
+      dir(DEMO_ORGS.B, ref.blockIndex, a.response.records.referral);
+      dir(DEMO_ORGS.lender, rep.blockIndex, a.response.records.reply);
+      if (t.eventType === 'DISPUTE_REFERRED') assert.equal(a.response.records.referral, 'changed-here', `${scenario} ${t.id}`);
     }
   }
 });
@@ -237,8 +260,16 @@ test('UI wording: detection language; the banner sits above the table; only the 
   assert.ok(check.indexOf('Change any record below') < check.indexOf('id="tamper-target"'), 'the invitation comes before the dropdown');
   assert.ok(check.indexOf('className={s.verdict}') > 0 && check.indexOf('className={s.verdict}') < check.indexOf('<table'), 'the banner comes before the table');
   assert.match(check, /tamperVerdict\(/);
-  for (const h of ['Contents match', 'Linked to previous', 'Covered by time-stamp']) assert.ok(check.includes(`>${h}<`), h);
-  for (const h of ['>Hash<', '>Link<', 'Integrity since anchoring']) assert.ok(!check.includes(h), `old header ${h}`);
+  for (const h of ['Contents match', 'Linked to previous', 'Status']) assert.ok(check.includes(`>${h}<`), h);
+  for (const h of ['>Hash<', '>Link<', 'Integrity since anchoring', '>Covered by time-stamp<']) assert.ok(!check.includes(h), `old header ${h}`);
+  assert.match(check, /✓ Unchanged · covered by the time-stamp/);
+  assert.doesNotMatch(check, /Every record matches its hash and link/);
+  // Call preparation, in the same detection language: no alarm wording anywhere in the tamper flow
+  assert.match(credit, /'changed-here': 'changed since the time-stamp'/);
+  assert.match(credit, /'not-covered': 'not covered by the time-stamp \(a later record was changed\)'/);
+  assert.match(credit, /'after-change': 'not covered by the time-stamp \(an earlier record was changed\)'/);
+  assert.match(credit, /Agency \$\{r\.referredBy\}’s referral record: \$\{/);
+  for (const src of [check, credit]) assert.doesNotMatch(src, /fails the integrity check|can’t be confirmed|can’t confirm|integrity check/);
   for (const [k, v] of [['changed-here', 'changed here'], ['link-broken', 'link broken by the change'], ['not-covered', 'not covered by the time-stamp'], ['covered', 'covered by the time-stamp']]) {
     assert.ok(check.includes(`'${k}': '${v}'`) || check.includes(`${k}: '${v}'`), k);
   }

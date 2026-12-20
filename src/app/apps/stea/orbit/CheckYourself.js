@@ -51,7 +51,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
         return <div key={orgId} className={s.anchorCard}>
           <h3>{ORG_NAMES[orgId] ?? orgId}</h3>
           {v.ok || !verdict || verdict.orgId !== orgId
-            ? <p className={s.good}>✓ Every record matches its hash and link</p>
+            ? <p className={s.good}>✓ Unchanged · covered by the time-stamp</p>
             : <p className={s.detected}>Change detected</p>}
           {claim ? <p>{claim}</p> : verdict && verdict.orgId === orgId
             ? <p>Block {verdict.blockIndex}{verdict.recordRef ? ` (${verdict.recordRef})` : ''} was changed, so the time-stamp no longer covers this chain.</p>
@@ -75,7 +75,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
         {verdict && <div className={s.verdict} role="status"><p>{verdict.text}</p></div>}
         <table className={s.blocks}>
           <caption>{ORG_NAMES[shownOrg]}: {target ? `block ${target.blockIndex} changed` : 'original records'}</caption>
-          <thead><tr><th scope="col">Block</th><th scope="col">Record</th><th scope="col">Contents match</th><th scope="col">Linked to previous</th><th scope="col">Covered by time-stamp</th></tr></thead>
+          <thead><tr><th scope="col">Block</th><th scope="col">Record</th><th scope="col">Contents match</th><th scope="col">Linked to previous</th><th scope="col">Status</th></tr></thead>
           <tbody>{check.verifications[shownOrg].blocks.map((b) => {
             const e = check.chains[shownOrg][b.blockIndex - 1];
             return <tr key={b.blockIndex}>
@@ -83,7 +83,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
               <td data-label="Record">{e.eventType}{e.recordRef ? ` · ${e.recordRef}` : ''}</td>
               <td data-label="Contents match" className={b.hash ? s.good : s.changedHere}>{yesNo(b.hash)}</td>
               <td data-label="Linked to previous" className={s.good}>{yesNo(b.link)}</td>
-              <td data-label="Covered by time-stamp" className={{ 'changed-here': s.changedHere, 'not-covered': s.notCovered }[detectionState(b)] ?? s.good}>{STATE[detectionState(b)]}</td>
+              <td data-label="Status" className={{ 'changed-here': s.changedHere, 'not-covered': s.notCovered }[detectionState(b)] ?? s.good}>{STATE[detectionState(b)]}</td>
             </tr>;
           })}</tbody>
         </table>

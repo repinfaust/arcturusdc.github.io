@@ -3187,5 +3187,22 @@ failed before the change. Browser check (production build, real bundles, conflic
 edited): no console errors and no horizontal scroll at 390, 768, 1024 or 1440. Screenshots are in
 `~/dev/orbit-tamper-ux-screenshots-2026-12-20/`.
 
-Unchanged and outside this brief: the call-preparation panel still uses the D-SITE-110 record wording
-("fails the integrity check", "can't be confirmed").
+**Review changes (David, 20 Dec).** The table's third column is "Status". Untouched chains' cards read
+"✓ Unchanged · covered by the time-stamp", above their time-stamp sentence. The call-preparation panel
+now uses the same detection states, with no alarm wording anywhere in the tamper flow:
+"Record: changed since the time-stamp" only where the record itself was edited;
+"not covered by the time-stamp (a later record was changed)" for a record before the edit; and
+"not covered by the time-stamp (an earlier record was changed)" for one after it, which the brief
+didn't cover. The response row reads, for example, "Agency B's referral record: not covered by the
+time-stamp (a later record was changed)."
+
+**Bug found by the all-scenario test, fixed.** A row's record state looked only at records whose content
+still matched (batch B42, item C17). So an edit to the very field being matched hid itself. Changing
+Agency B's receipt to batch B43 showed "No record from the agency" with no change flagged, and the same
+was true for the lender's submissions. A row now covers every record declared for it: the agency's
+receipts and outcomes, and the lender's submission to that agency. The before/after direction comes from
+where the edited block actually sits, not from the state alone. Tests check, for every tamper option in
+all five scenarios: "changed" appears exactly where a record was edited, submission edits flag their
+agency's row, and the direction phrases are correct. The new assertions failed against the code before
+this fix. Screenshots at 390 and 1440 with a tamper active, plus the call-preparation panel, are in the
+same folder.

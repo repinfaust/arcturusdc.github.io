@@ -16,14 +16,14 @@ const STATUS = {
   rejected: '✗ Rejected by the agency',
   contradictory: '! Contradictory replies',
 };
-// Record states from integrityLabel (D-SITE-110): "fails" only for a record whose own hash or link breaks.
+// Record states in the tamper table's detection language (D-SITE-111): "changed" only for the record edited.
 const RECORD_STATE = {
-  anchored: 'unchanged since anchored',
-  'after-last-anchor': 'not yet anchored',
-  'cant-confirm': 'can’t be confirmed against the time-stamp',
-  fails: 'fails the integrity check',
+  covered: 'unchanged · covered by the time-stamp',
+  'not-yet-covered': 'not yet time-stamped',
+  'not-covered': 'not covered by the time-stamp (a later record was changed)',
+  'after-change': 'not covered by the time-stamp (an earlier record was changed)',
+  'changed-here': 'changed since the time-stamp',
 };
-const RECORD_PHRASE = { 'after-last-anchor': 'is not yet anchored', 'cant-confirm': 'can’t be confirmed', fails: 'fails the integrity check' };
 const shortDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 
 function download(report) {
@@ -46,10 +46,10 @@ function OutcomeTiming({ timing }) {
 
 function responseRecords(r) {
   const lines = [
-    r.records.referral !== 'anchored' && `Agency ${r.referredBy}’s referral record ${RECORD_PHRASE[r.records.referral]}`,
-    r.records.reply && r.records.reply !== 'anchored' && `Our response record ${RECORD_PHRASE[r.records.reply]}`,
+    r.records.referral !== 'covered' && `Agency ${r.referredBy}’s referral record: ${RECORD_STATE[r.records.referral]}`,
+    r.records.reply && r.records.reply !== 'covered' && `Our response record: ${RECORD_STATE[r.records.reply]}`,
   ].filter(Boolean);
-  return lines.length ? `${lines.join('. ')}.` : 'Records: unchanged since anchored';
+  return lines.length ? `${lines.join('. ')}.` : 'Records: unchanged · covered by the time-stamp';
 }
 
 function ResponseClock({ response }) {
