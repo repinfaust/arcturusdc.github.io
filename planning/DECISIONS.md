@@ -3137,5 +3137,19 @@ Browser check (production build, headless Chrome, real bundles): no horizontal s
 1024 or 1440; no console errors. Screenshots, initial and with a tampered record, are in
 `~/dev/orbit-restyle-screenshots-2026-12-20/`.
 
+**Integrity wording (David's review, 20 Dec).** "Fails" was shown for untouched blocks that pass hash
+and link but can no longer be proven against the anchor. `creditCase.js` `integrityLabel` now gives four
+states: `fails` (the block's own hash or link breaks), `cant-confirm` (the block matches, but a changed
+block means the anchor no longer covers it), `after-last-anchor` and `anchored`. The tamper table shows
+"✗ can't confirm" or "✗ fails", with a key under it. Agency rows use the same states. The response row
+now names its records: "Agency B's referral record can't be confirmed" when only Agency B's chain was
+edited, and "Our response record ..." only when the lender's chain was. The response code's display label
+"record amended" became "entry corrected", so "amended" never appears as integrity wording. Tests check
+every tamper target in every scenario: the changed block is always "fails"; no block that passes hash and
+link is ever "fails"; other chains stay anchored; our reply is flagged only when the lender chain changed.
+All four new tests failed before the change. The browser check of the conflict scenario with B71 edited
+shows blocks 1–2 "can't confirm" and blocks 3–4 "fails", and Agency B's row "fails" (its own outcome was
+edited).
+
 **Follow-up, not in this branch (David, 20 Dec):** site-wide, the orange mono labels on paper use
 #F0452F at 3.02:1 and fail AA. Apply the same `--accent-text` shade (#B8321F) across the site later.

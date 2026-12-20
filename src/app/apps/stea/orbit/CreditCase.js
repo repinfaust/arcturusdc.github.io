@@ -16,11 +16,14 @@ const STATUS = {
   rejected: '✗ Rejected by the agency',
   contradictory: '! Contradictory replies',
 };
-const INTEGRITY = {
+// Record states from integrityLabel (D-SITE-110): "fails" only for a record whose own hash or link breaks.
+const RECORD_STATE = {
   anchored: 'unchanged since anchored',
   'after-last-anchor': 'not yet anchored',
-  failed: 'fails the integrity check',
+  'cant-confirm': 'can’t be confirmed against the time-stamp',
+  fails: 'fails the integrity check',
 };
+const RECORD_PHRASE = { 'after-last-anchor': 'is not yet anchored', 'cant-confirm': 'can’t be confirmed', fails: 'fails the integrity check' };
 const shortDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 
 function download(report) {
@@ -32,7 +35,7 @@ function download(report) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
-const RESPONSE = { amended: 'record amended', 'no-change': 'no change', 'information-requested': 'information requested' };
+const RESPONSE = { amended: 'entry corrected', 'no-change': 'no change', 'information-requested': 'information requested' };
 
 function OutcomeTiming({ timing }) {
   if (!timing) return <span>Correction not submitted</span>;
@@ -41,13 +44,21 @@ function OutcomeTiming({ timing }) {
     : `Outcome on ${shortDate(timing.to)} · ${timing.elapsed} ${timing.elapsed === 1 ? 'day' : 'days'} after submission`}</span>;
 }
 
+function responseRecords(r) {
+  const lines = [
+    r.records.referral !== 'anchored' && `Agency ${r.referredBy}’s referral record ${RECORD_PHRASE[r.records.referral]}`,
+    r.records.reply && r.records.reply !== 'anchored' && `Our response record ${RECORD_PHRASE[r.records.reply]}`,
+  ].filter(Boolean);
+  return lines.length ? `${lines.join('. ')}.` : 'Records: unchanged since anchored';
+}
+
 function ResponseClock({ response }) {
   if (!response) return null;
   const r = response;
   return <div className={s.clock}>
     <dt>Our response to Agency {r.referredBy}’s referral {r.disputeRef}</dt>
     <dd>{r.open ? `○ No response yet · day ${r.elapsed} of ${RESPONSE_WINDOW.days}` : `✓ Responded on ${shortDate(r.to)} (${RESPONSE[r.responseCode]}) · day ${r.elapsed} of ${RESPONSE_WINDOW.days}`}{r.withinWindow ? '' : ' · past the 14 days'}</dd>
-    <dd className={s.meta}>Record: {INTEGRITY[r.integrity]}</dd>
+    <dd className={s.meta}>{responseRecords(r)}</dd>
   </div>;
 }
 
@@ -146,7 +157,7 @@ export default function CreditCase({ onSandbox, children }) {
                     ? <span className={`${s.chip} ${s[`chip-${a.status}`]}`}>{STATUS[a.status]}</span>
                     : <span className={status === 'Applied' ? s.good : s.open}>{status}</span>}</dd>
                   {a && <dd className={s.meta}>
-                    Record: {a.integrity ? INTEGRITY[a.integrity] : 'none to check'}<br/>
+                    Record: {a.recordState ? RECORD_STATE[a.recordState] : 'none to check'}<br/>
                     <OutcomeTiming timing={a.outcomeTiming}/>
                   </dd>}
                 </div>;

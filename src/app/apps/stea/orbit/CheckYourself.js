@@ -1,12 +1,12 @@
 'use client';
 
-import { tamperTargets } from '@/lib/orbit/creditCase';
+import { tamperTargets, integrityLabel } from '@/lib/orbit/creditCase';
 import { anchoredClaimFor } from '@/lib/orbit/claims';
 import { trackOrbit } from './TrackedLink';
 import s from './orbit.module.css';
 
 export const ORG_NAMES = { 'demo-lender': 'Lender', 'demo-agency-a': 'Agency A', 'demo-agency-b': 'Agency B' };
-const INTEGRITY = { anchored: '✓ anchored', 'after-last-anchor': '○ not yet anchored', failed: '✗ fails' };
+const INTEGRITY = { anchored: '✓ anchored', 'after-last-anchor': '○ not yet anchored', 'cant-confirm': '✗ can’t confirm', fails: '✗ fails' };
 const pass = (ok) => (ok ? '✓ pass' : '✗ fail');
 
 export default function CheckYourself({ scenario, bundle, check, tamperId, onTamper, loadError }) {
@@ -69,10 +69,11 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
               <td>{e.eventType}{e.recordRef ? ` · ${e.recordRef}` : ''}</td>
               <td className={b.hash ? s.good : s.bad}>{pass(b.hash)}</td>
               <td className={b.link ? s.good : s.bad}>{pass(b.link)}</td>
-              <td className={b.integrity === 'failed' ? s.bad : s.good}>{INTEGRITY[b.integrity]}</td>
+              <td className={integrityLabel(b) === 'fails' || integrityLabel(b) === 'cant-confirm' ? s.bad : s.good}>{INTEGRITY[integrityLabel(b)]}</td>
             </tr>;
           })}</tbody>
         </table>
+        <p className={s.key}>✓ anchored: unchanged since the time-stamp. ✗ fails: this block’s own hash or link doesn’t match. ✗ can’t confirm: this block matches, but a changed block means the time-stamp no longer covers it.</p>
       </div>
     </div>
 

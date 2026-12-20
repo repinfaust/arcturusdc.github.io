@@ -102,6 +102,19 @@ export function creditDemoEvents(scenario) {
 const DAY_MS = 86_400_000;
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
+/**
+ * What a block's integrity means for a reader (D-SITE-110). 'fails': the block's own hash or link
+ * breaks. 'cant-confirm': the block matches, but a changed block means the anchor no longer covers
+ * it. Otherwise the verifier's 'anchored' or 'after-last-anchor'.
+ */
+export function integrityLabel(block) {
+  if (!block || !block.hash || !block.link) return 'fails';
+  if (block.integrity === 'failed') return 'cant-confirm';
+  return block.integrity;
+}
+const LABEL_ORDER = ['fails', 'cant-confirm', 'after-last-anchor', 'anchored'];
+const worstLabel = (labels) => (labels.length ? LABEL_ORDER.find((l) => labels.includes(l)) : null);
+
 function worstIntegrity(list) {
   if (!list.length) return null;
   if (list.includes('failed')) return 'failed';
@@ -115,7 +128,9 @@ function worstIntegrity(list) {
  * verifyPublicChain's result for that org's chain as given (tampered or not).
  */
 export function assessEvidence({ chains }, verifications) {
-  const blockOf = (orgId, e) => verifications[orgId]?.blocks.find((b) => b.blockIndex === e.blockIndex)?.integrity ?? 'failed';
+  const blockRecord = (orgId, e) => verifications[orgId]?.blocks.find((b) => b.blockIndex === e.blockIndex);
+  const blockOf = (orgId, e) => blockRecord(orgId, e)?.integrity ?? 'failed';
+  const labelOf = (orgId, e) => integrityLabel(blockRecord(orgId, e));
   const lender = DEMO_ORGS.lender;
   const lenderEvents = chains[lender] ?? [];
 
@@ -132,6 +147,7 @@ export function assessEvidence({ chains }, verifications) {
       referredBy: agency, disputeRef: referral.disputeRef, from: referral.occurredAt, to, elapsed, open: !reply,
       withinWindow: elapsed <= RESPONSE_WINDOW.days, responseCode: reply?.responseCode ?? null,
       integrity: worstIntegrity([blockOf(orgId, referral), ...(reply ? [blockOf(lender, reply)] : [])]),
+      records: { referral: labelOf(orgId, referral), reply: reply ? labelOf(lender, reply) : null },
     };
   }
 
@@ -139,7 +155,8 @@ export function assessEvidence({ chains }, verifications) {
   for (const agency of ['A', 'B']) {
     const orgId = DEMO_ORGS[agency];
     const own = (chains[orgId] ?? []).filter((e) => e.orgId === orgId && e.agencyId === orgId);
-    const outcomes = own.filter((e) => e.eventType === 'AGENCY_OUTCOME' && e.itemRef === ITEM)
+    const outcomeEvents = own.filter((e) => e.eventType === 'AGENCY_OUTCOME' && e.itemRef === ITEM);
+    const outcomes = outcomeEvents
       .map((e) => ({ outcome: e.outcome, reasonCode: e.reasonCode ?? null, occurredAt: e.occurredAt, recordRef: e.recordRef ?? null, blockIndex: e.blockIndex, integrity: blockOf(orgId, e) }));
     const receiptEvent = own.find((e) => e.eventType === 'AGENCY_RECEIPT' && e.batchRef === BATCH && e.scope === 'batch');
     const receipt = receiptEvent ? { occurredAt: receiptEvent.occurredAt, recordRef: receiptEvent.recordRef ?? null, blockIndex: receiptEvent.blockIndex, integrity: blockOf(orgId, receiptEvent) } : null;
@@ -154,6 +171,7 @@ export function assessEvidence({ chains }, verifications) {
       orgId,
       status,
       integrity: worstIntegrity([...outcomes.map((o) => o.integrity), ...(receipt ? [receipt.integrity] : [])]),
+      recordState: worstLabel([...outcomeEvents.map((e) => labelOf(orgId, e)), ...(receiptEvent ? [labelOf(orgId, receiptEvent)] : [])]),
       outcomes,
       receipt,
       submitted: !!submission,

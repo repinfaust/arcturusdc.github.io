@@ -172,6 +172,7 @@
 .blocks td:nth-child(2) { font-family: var(--mono); font-size: 12px; word-break: break-word }
 .blocks .good, .blocks .bad { font-family: var(--mono); font-size: 12px }
 .blocks .bad { font-weight: 700 }
+.key { margin-top: 10px; font-size: 13px; line-height: 1.5; color: var(--muted) }
 .pack pre { border: 1px dashed var(--ink); padding: 10px 12px; overflow-x: auto; font-size: 12px; margin: 10px 0; white-space: pre-wrap; word-break: break-all }
 .pack a { display: inline-block; margin-top: 4px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; text-decoration: underline; text-underline-offset: 3px }
 .limits { margin: 16px 0 0 18px; list-style: square; color: var(--muted); font-size: 14px; max-width: 85ch }

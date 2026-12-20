@@ -130,7 +130,7 @@ test('CP26/7 clock: from the agency referral to the lender response; agency outc
   assert.equal(RESPONSE_WINDOW.label, 'proposed in FCA CP26/7; final rules pending (FCA update expected 2027)');
   const applied = demoBundle('applied');
   const a = assessEvidence(applied, await verifyAll(applied));
-  assert.deepEqual(a.response, { referredBy: 'B', disputeRef: 'R30', from: '2026-10-30', to: '2026-11-05', elapsed: 6, open: false, withinWindow: true, responseCode: 'amended', integrity: 'anchored' });
+  assert.deepEqual(a.response, { referredBy: 'B', disputeRef: 'R30', from: '2026-10-30', to: '2026-11-05', elapsed: 6, open: false, withinWindow: true, responseCode: 'amended', integrity: 'anchored', records: { referral: 'anchored', reply: 'anchored' } });
   assert.deepEqual(a.agencies.A.outcomeTiming, { from: '2026-11-05', to: '2026-11-06', elapsed: 1, open: false });
   assert.deepEqual(a.agencies.B.outcomeTiming, { from: '2026-11-05', to: '2026-11-07', elapsed: 2, open: false });
   assert.ok(!('withinWindow' in a.agencies.B.outcomeTiming), 'no deadline on agency outcomes');
@@ -180,4 +180,64 @@ test('tamper: each target edits one field of one block, in a copy; the original 
   assert.equal(JSON.stringify(bundle.chains), before);
   assert.equal(applyTamper(bundle.chains, null), bundle.chains, 'reset returns the original');
   assert.throws(() => applyTamper(bundle.chains, 'nope'));
+});
+
+// ---- Integrity wording: "fails" only for a block that itself breaks (David, 20 Dec) ----
+test('integrityLabel: fails only when the block’s own hash or link breaks; untouched blocks under a broken anchor are "cant-confirm"', async () => {
+  const { integrityLabel } = await import('../../src/lib/orbit/creditCase.js');
+  assert.equal(integrityLabel({ hash: true, link: true, integrity: 'anchored' }), 'anchored');
+  assert.equal(integrityLabel({ hash: true, link: true, integrity: 'after-last-anchor' }), 'after-last-anchor');
+  assert.equal(integrityLabel({ hash: true, link: true, integrity: 'failed' }), 'cant-confirm');
+  assert.equal(integrityLabel({ hash: false, link: true, integrity: 'failed' }), 'fails');
+  assert.equal(integrityLabel({ hash: true, link: false, integrity: 'failed' }), 'fails');
+  assert.equal(integrityLabel(undefined), 'fails');
+});
+
+test('tampering Agency B blames Agency B’s changed and broken blocks, says "cant-confirm" for its untouched ones, and leaves our response record anchored', async () => {
+  const { tamperTargets, applyTamper, integrityLabel } = await import('../../src/lib/orbit/creditCase.js');
+  const bundle = demoBundle('conflict');
+  const t = tamperTargets(bundle.chains).find((x) => x.orgId === DEMO_ORGS.B && x.recordRef === 'B71');
+  const chains = applyTamper(bundle.chains, t.id);
+  const v = await verifyAll({ ...bundle, chains });
+  assert.deepEqual(v[DEMO_ORGS.B].blocks.map(integrityLabel), ['cant-confirm', 'cant-confirm', 'fails', 'fails']);
+  const a = assessEvidence({ chains }, v);
+  assert.deepEqual(a.response.records, { referral: 'cant-confirm', reply: 'anchored' });
+  assert.equal(a.agencies.B.recordState, 'fails');
+  assert.equal(a.agencies.A.recordState, 'anchored');
+});
+
+test('every scenario, every tamper target: the changed block "fails"; no block that passes hash and link is ever "fails"; our reply is flagged only when the lender chain changed', async () => {
+  const { tamperTargets, applyTamper, integrityLabel } = await import('../../src/lib/orbit/creditCase.js');
+  for (const [scenario] of scenarios) {
+    const bundle = demoBundle(scenario);
+    for (const t of tamperTargets(bundle.chains)) {
+      const chains = applyTamper(bundle.chains, t.id);
+      const v = await verifyAll({ ...bundle, chains });
+      for (const [orgId, r] of Object.entries(v)) {
+        for (const b of r.blocks) {
+          const label = integrityLabel(b);
+          if (orgId === t.orgId && b.blockIndex === t.blockIndex) assert.equal(label, 'fails', `${scenario} ${t.id}: changed block`);
+          if (b.hash && b.link) assert.notEqual(label, 'fails', `${scenario} ${t.id}: ${orgId}#${b.blockIndex} passes but says fails`);
+          if (orgId !== t.orgId) assert.equal(label, 'anchored', `${scenario} ${t.id}: other chain ${orgId} affected`);
+        }
+      }
+      const a = assessEvidence({ chains }, v);
+      const lenderChanged = t.orgId === DEMO_ORGS.lender;
+      if (!lenderChanged) assert.equal(a.response.records.reply, 'anchored', `${scenario} ${t.id}: our reply wrongly flagged`);
+      if (t.orgId !== DEMO_ORGS.B) assert.equal(a.response.records.referral, 'anchored', `${scenario} ${t.id}: referral wrongly flagged`);
+    }
+  }
+});
+
+test('UI wording: "can\'t confirm" with a key under the table; the response row names the record; "amended" is never integrity wording', () => {
+  const check = readFileSync('src/app/apps/stea/orbit/CheckYourself.js', 'utf8');
+  const credit = readFileSync('src/app/apps/stea/orbit/CreditCase.js', 'utf8');
+  assert.match(check, /'cant-confirm': '✗ can’t confirm'/);
+  assert.match(check, /'fails': '✗ fails'|fails: '✗ fails'/);
+  assert.match(check, /className=\{s\.key\}/);
+  assert.match(check, /can’t confirm: this block matches, but a changed block means the time-stamp no longer covers it/);
+  assert.match(credit, /referral record/);
+  assert.match(credit, /Our response record/);
+  assert.doesNotMatch(credit, /record amended/);
+  assert.match(credit, /amended: 'entry corrected'/);
 });
