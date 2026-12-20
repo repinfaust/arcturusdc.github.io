@@ -32,7 +32,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
 
   return <section className={s.check} aria-labelledby="check-heading">
     <h2 id="check-heading">Check it yourself</h2>
-    <p className={s.kickerline}>Supporting evidence for the case above.</p>
+    <p className={`${s.label} ${s.kickerline}`}>Supporting evidence for the case above.</p>
     <p>Each organisation keeps its own chain of records. Each record’s SHA-256 hash covers its contents and the previous record’s hash. Your browser has just recomputed every hash and link and compared the last record of each chain with its time-stamped imprint.</p>
 
     <div className={s.anchors}>

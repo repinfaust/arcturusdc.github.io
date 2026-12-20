@@ -3099,3 +3099,43 @@ Tests: `__tests__/catalogue/appCatalogue.test.mjs` (`npm run test:catalogue`) co
 `hidden` field in `apps.json`, membership from status alone, hidden apps excluded, the current 9/6
 counts, order, and that both pages call `catalogueFrom` with no hardcoded status lists or written-out
 counts. It failed before the change.
+
+## 2026-12-20 — Orbit landing restyled in the main site's language (D-SITE-110)
+
+David's brief (20 Dec). The page used the walkthrough's styling (serif display, italic accent, rounded
+cards, mint panel, teal button). It now matches the homepage, `/apps` and the Orbit one-pager.
+CSS and markup only, with no copy or behaviour change; the one label wording is the brief's own
+"/Credit file corrections · For lenders".
+
+- **Tokens** (`orbit.module.css`): `--paper` #ECE6D8, `--paper-deep`, `--ink` #1C1C1A, `--muted` #55524A,
+  `--muted-on-ink` #B9B2A2, `--accent` #F0452F, `--accent-text` #B8321F, plus `--sans` and `--mono` (the
+  site's Tailwind default stacks) and the site's 72px ink grid. The site has no named tokens; it repeats
+  the same hex values in Tailwind classes, so these copy its values. A test fails on any colour in the CSS
+  outside a token definition, and on any hex in the page markup.
+- **Accent (David, option 1):** `--accent-text` (#B8321F, 4.8:1) for small orange text on paper;
+  `--accent` (#F0452F) for the hero dot, rules and borders, and labels on the dark panel (4.55:1 on ink).
+  The brand orange as small text on paper is 3.02:1 and fails AA. The site's button hover (paper text on
+  #F0452F, also 3.02:1) is replaced here by a hover to `--accent-text` (4.8:1).
+- **Type:** system sans at weight 900 with tight tracking for headings. The hero is uppercase with the
+  round orange dot (`aria-hidden`). Labels are orange mono uppercase at 0.16em with a slash prefix. No
+  serif and no italics: the PoC intro's `<em>` is removed too.
+- **Boxes:** square corners, 1px ink borders, no shadows, no tinted panels. The call-preparation
+  assessment is the page's one dark ink panel; the contact band moved from ink to paper. Bordered grids
+  use 1px gaps over ink with column counts that divide their item counts (3 organisations, 4 lines,
+  3 roles), so no empty cell shows.
+- **Buttons:** the site's square dark button with mono uppercase text, and the outlined secondary.
+- **Status chips:** square mono tags with text and symbol. Confirmed by the agency is filled; receipt only
+  is dashed; no record is dotted; rejected is a 2px border; contradictory is a double border. Meaning
+  never depends on colour.
+- **Accessibility:** a test computes contrast from the token values for every text pairing (AA). Focus is
+  a 3px ink outline, and a paper outline inside the dark panel. Reduced motion is respected.
+
+Tests: `__tests__/orbit/landingStyle.test.mjs` (10: tokens, colour only in tokens, contrast, no
+serif/italics/radius/shadow, headings and hero, labels, one dark panel, buttons, chips, focus). All
+failed before the restyle. `landing.test.mjs` now expects the hero's dot markup instead of `<em>`.
+Browser check (production build, headless Chrome, real bundles): no horizontal scroll at 390, 768,
+1024 or 1440; no console errors. Screenshots, initial and with a tampered record, are in
+`~/dev/orbit-restyle-screenshots-2026-12-20/`.
+
+**Follow-up, not in this branch (David, 20 Dec):** site-wide, the orange mono labels on paper use
+#F0452F at 3.02:1 and fail AA. Apply the same `--accent-text` shade (#B8321F) across the site later.

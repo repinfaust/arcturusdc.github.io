@@ -9,7 +9,7 @@ const caseSrc = readFileSync('src/app/apps/stea/orbit/CreditCase.js', 'utf8');
 const check = readFileSync('src/app/apps/stea/orbit/CheckYourself.js', 'utf8');
 
 test('hero leads with reconciliation and the customer reply, not an integrity claim', () => {
-  assert.match(page, /<h1>Corrected isn’t <em>confirmed\.<\/em><\/h1>/);
+  assert.match(page, /<h1>Corrected isn’t confirmed<span className=\{s\.dot\} aria-hidden="true">\.<\/span><\/h1>/);
   assert.match(page, /reconciles each credit file correction with every agency’s reply, item by item/);
   assert.match(page, /what it can tell the customer today/);
   assert.match(page, /Arrange a 15-minute walkthrough/);

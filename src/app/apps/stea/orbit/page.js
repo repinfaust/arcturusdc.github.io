@@ -23,8 +23,8 @@ export default function OrbitPage() {
     <CreditCase>
       <header className={s.intro}>
         <div>
-          <p className={s.kicker}>Credit file corrections &nbsp; / &nbsp; For lenders</p>
-          <h1>Corrected isn’t <em>confirmed.</em></h1>
+          <p className={s.label}>/Credit file corrections · For lenders</p>
+          <h1>Corrected isn’t confirmed<span className={s.dot} aria-hidden="true">.</span></h1>
           <p>Orbit reconciles each credit file correction with every agency’s reply, item by item, so your team knows what it can tell the customer today.</p>
           <div className={s.ctas}>
             <TrackedLink href={MAILTO} event="walkthrough_cta_hero" className={s.primary}>Arrange a 15-minute walkthrough</TrackedLink>

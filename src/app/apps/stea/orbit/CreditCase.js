@@ -98,7 +98,7 @@ export default function CreditCase({ onSandbox, children }) {
         <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
           <circle cx="18" cy="18" r="12" fill="none" stroke="currentColor" strokeWidth="2"/>
           <ellipse cx="18" cy="18" rx="18" ry="6" transform="rotate(-36 18 18)" stroke="currentColor" strokeWidth="1.7" fill="none"/>
-          <circle cx="30" cy="6" r="4" fill="#00826c"/>
+          <circle cx="30" cy="6" r="4" fill="currentColor" className={s.dot}/>
         </svg>Orbit
       </Link>
       {onSandbox ? <button onClick={onSandbox}>Open shared sandbox →</button> :
@@ -108,7 +108,7 @@ export default function CreditCase({ onSandbox, children }) {
       {children ?? <header className={s.intro}>
         <div>
           <p className={s.kicker}>Credit file review &nbsp; / &nbsp; Fictional case CF–017</p>
-          <h1>Can we tell the customer <em>it’s fixed?</em></h1>
+          <h1>Can we tell the customer it’s fixed?</h1>
           <p>Orbit helps complaints teams trace a disputed payment across a lender and two credit reference agencies. Review the records, then decide what you can say on the next call.</p>
         </div>
         <blockquote>“I paid on time. You told me you’d corrected the missed payment. Why does it still show on one of my reports?”<footer>Customer call · November</footer></blockquote>
@@ -142,7 +142,9 @@ export default function CreditCase({ onSandbox, children }) {
                 const a = assessed?.agencies[agency];
                 return <div key={agency} className={s.agency}>
                   <dt>Agency {agency}</dt>
-                  <dd className={a ? (a.status === 'confirmed-by-agency' ? s.good : s.open) : (status === 'Applied' ? s.good : s.open)}>{a ? STATUS[a.status] : status}</dd>
+                  <dd>{a
+                    ? <span className={`${s.chip} ${s[`chip-${a.status}`]}`}>{STATUS[a.status]}</span>
+                    : <span className={status === 'Applied' ? s.good : s.open}>{status}</span>}</dd>
                   {a && <dd className={s.meta}>
                     Record: {a.integrity ? INTEGRITY[a.integrity] : 'none to check'}<br/>
                     <OutcomeTiming timing={a.outcomeTiming}/>
