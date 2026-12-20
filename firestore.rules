@@ -16,15 +16,15 @@ service cloud.firestore {
     // both admin accounts — remove the email branch once that is confirmed.
     function isSuperAdmin() {
       return authed() && (
-        request.auth.token.superadmin == true ||
-        request.auth.token.email == 'repinfaust@gmail.com' ||
-        request.auth.token.email == 'daryn.shaxted@gmail.com'
+        request.auth.token.get('superadmin', false) == true ||
+        request.auth.token.get('email', '') == 'repinfaust@gmail.com' ||
+        request.auth.token.get('email', '') == 'daryn.shaxted@gmail.com'
       );
     }
 
     // Check if user belongs to a tenant (workspace)
     function inTenant(tenantId) {
-      let membershipId = request.auth.token.email + '_' + tenantId;
+      let membershipId = request.auth.token.get('email', '') + '_' + tenantId;
       let membership = /databases/$(database)/documents/tenant_members/$(membershipId);
       return authed() && exists(membership) &&
         get(membership).data.status == 'active';
@@ -36,7 +36,7 @@ service cloud.firestore {
     }
 
     function isTenantAdmin(tenantId) {
-      let membershipId = request.auth.token.email + '_' + tenantId;
+      let membershipId = request.auth.token.get('email', '') + '_' + tenantId;
       let membership = /databases/$(database)/documents/tenant_members/$(membershipId);
       return authed() && exists(membership) &&
         get(membership).data.status == 'active' &&
@@ -140,12 +140,12 @@ service cloud.firestore {
       // Users can read/list their own memberships only
       // The list operation inherits this check, so users can only see their own membership docs
       allow get, list: if authed() &&
-        resource.data.userEmail == request.auth.token.email;
+        resource.data.userEmail == request.auth.token.get('email', '');
 
       // Tenant admins can manage members in their tenant
       allow create, update, delete: if authed() &&
-        exists(/databases/$(database)/documents/tenant_members/$(request.auth.token.email + '_' + resource.data.tenantId)) &&
-        get(/databases/$(database)/documents/tenant_members/$(request.auth.token.email + '_' + resource.data.tenantId)).data.role == 'admin';
+        exists(/databases/$(database)/documents/tenant_members/$(request.auth.token.get('email', '') + '_' + resource.data.tenantId)) &&
+        get(/databases/$(database)/documents/tenant_members/$(request.auth.token.get('email', '') + '_' + resource.data.tenantId)).data.role == 'admin';
     }
 
     /* ==========================================================
@@ -289,7 +289,7 @@ service cloud.firestore {
     match /stea_doc_templates/{templateId} {
       // Users can read built-in templates (tenantId == null) OR templates in their tenant
       allow read: if authed() && (
-        resource.data.tenantId == null || canAccessTenant(resource.data.tenantId)
+        resource.data.get('tenantId', null) == null || canAccessTenant(resource.data.tenantId)
       );
       // Users can create custom templates in their tenant
       allow create: if authed() &&
@@ -298,11 +298,11 @@ service cloud.firestore {
         request.resource.data.isBuiltIn == false;
       // Users can update custom templates they own (not built-in)
       allow update: if authed() &&
-        resource.data.isBuiltIn == false &&
+        resource.data.get('isBuiltIn', true) == false &&
         canAccessTenant(resource.data.tenantId);
       // Users can delete custom templates they own (not built-in)
       allow delete: if authed() &&
-        resource.data.isBuiltIn == false &&
+        resource.data.get('isBuiltIn', true) == false &&
         canAccessTenant(resource.data.tenantId);
     }
 
@@ -600,7 +600,7 @@ service cloud.firestore {
 
       // Only creators or super admins can update/delete
       allow update, delete: if authed() && (
-        isSuperAdmin() || resource.data.createdBy == request.auth.uid
+        isSuperAdmin() || resource.data.get('createdBy', null) == request.auth.uid
       );
     }
 

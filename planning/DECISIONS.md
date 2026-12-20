@@ -3262,3 +3262,49 @@ outcome, date) produces "missing", the reply matches each agency's chip, the edi
 "changed since the time-stamp" and agrees with the banner, and a reference edit on an agency record always
 gives "Found, reference changed"; lender submissions found by identity; and the UI chip. Spec §6 no longer
 carries a known-gap note.
+
+## 2026-12-20 — firestore.rules: optional token and document fields read with .get() (D-SITE-113)
+
+David's request after the D-SITE-099/100 merge. The emulator logged "Property superadmin is undefined" from
+`firestore.rules:19`: a bare dot-access on an optional field is an evaluation error, not null. This is
+the pattern the standing rule bans.
+
+**Fixed, every optional field in the file** (judged from the writers and the auth providers):
+- `request.auth.token.superadmin` (line 19): a custom claim most users don't have. It is now
+  `token.get('superadmin', false) == true`.
+- `request.auth.token.email` (lines 20, 21, 27, 39, 143, 147, 148): anonymous, phone and custom tokens
+  carry no email, and the repo contains an anonymous sign-in bundle. It is now `token.get('email', '')`.
+  The empty string never matches an admin address, a membership's `userEmail` or an existing
+  `tenant_members` ID, so these still deny.
+- `stea_doc_templates`: `tenantId` on read (line 292) is now `get('tenantId', null) == null`. Built-ins
+  are synced from outside this repo and may lack the field. **This is a real decision change:** before,
+  a member was denied a built-in template with no `tenantId` field, although the rule's own comment says
+  built-ins are readable. `isBuiltIn` on update and delete (lines 301, 305) is now
+  `get('isBuiltIn', true) == false`: a template without the field is treated as built-in, the same
+  decision as before, without the error.
+- `apextwin_tracks.createdBy` (line 603): creation is unvalidated, so the field can be absent. It is now
+  `get('createdBy', null) == request.auth.uid`.
+
+**Left as dot-access (required fields):** `tenantId` on tenant-scoped collections (the model requires it,
+and a document without it must be denied, as the existing tests assert); `tenant_members.status` and
+`.role` (both writers, `tenantUtils-admin.js` and `tenantUtils.js`, always set them);
+`projects.ownerUid` and `members` (required by the create rule; `members` is already guarded with `in`);
+and request-validation fields, where absence must deny.
+
+**Why most of these never changed a decision:** Firestore's `||` and `&&` tolerate errors (`error || true`
+is true, `error && false` is false), so an undefined claim usually decided the same way as `false`. It
+is still a hazard: any negation or comparison built on such a field fails closed, as the template read
+did.
+
+**Test** (`__tests__/firestore.rules.sparse.test.js`, own emulator project, added to `test:rules`). It
+seeds real-world sparse shapes: a token without the claim, a token without an email, a built-in template
+without `tenantId`, a custom template without `isBuiltIn`, and a track without `createdBy`. It checks the
+decisions, then reads the emulator's rule-coverage report and asserts no "Property … is undefined" error
+for these fields. Against the unfixed rules, 2 tests failed: the built-in template read was denied, and
+coverage listed undefined `superadmin`, `email`, `tenantId` (templates), `isBuiltIn` and `createdBy`.
+After the fix, `npm run test:rules`: 2 suites passed, 20 tests passed.
+
+**Not deployed.** David runs, after review: `firebase deploy --only firestore:rules --project stea-775cd`.
+
+**Not changed, flagged:** `storage.rules` has the same pattern (`token.superadmin` and `token.email` at
+lines 18–20, 31 and 33). This change was scoped to `firestore.rules`.
