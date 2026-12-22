@@ -97,13 +97,13 @@ export default function DialledMtb() {
                 icon="ai"
               />
               <Feature
-                title="Strava Connected"
-                desc="Link your Strava account and Dialled uses your actual ride data to trigger maintenance intervals automatically. No manual logging required."
+                title="Ride Import"
+                desc="Connect Apple Health or Health Connect, and your cycling workouts count towards your bike's service intervals. Free to connect, or log rides by hand."
                 icon="sync"
               />
               <Feature
                 title="Free + Premium"
-                desc="Free covers one bike, setup tools, Strava sync, and partner offers. Premium unlocks unlimited bikes and the full maintenance tracker."
+                desc="Free covers one bike, setup tools, ride import, and partner offers. Premium unlocks unlimited bikes and the full maintenance tracker."
                 icon="tiers"
               />
             </div>
@@ -133,15 +133,16 @@ export default function DialledMtb() {
                     that match how and where you ride. Run the sag checker to validate with real measurements.
                   </p>
                 </AccordionItem>
-                <AccordionItem question="How does Strava sync work?">
+                <AccordionItem question="Can Dialled import my rides?">
                   <p>
-                    With read-only Strava access, your actual ride data triggers maintenance intervals
-                    automatically. No manual logging. Dialled never writes to your Strava account.
+                    Yes. Connect Apple Health on iPhone or Health Connect on Android, and Dialled imports
+                    your cycling workouts. It&apos;s free, and Dialled only reads them. You can also log rides
+                    by hand. New Strava connections have ended.
                   </p>
                 </AccordionItem>
                 <AccordionItem question="What's the difference between Free and Premium?">
                   <p>
-                    Free gives you one bike, setup calculators, Strava sync, and partner offers.
+                    Free gives you one bike, setup calculators, ride import, and partner offers.
                     Premium unlocks unlimited bikes and the full maintenance tracker with all interval
                     and history features, plus the AI Advisor.
                   </p>

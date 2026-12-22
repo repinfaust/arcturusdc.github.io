@@ -208,7 +208,7 @@
     "status": "live",
     "hidden": false,
     "strap": "Setup, maintenance, and support for riders who want things right.",
-    "summary": "Dialled MTB is a maintenance and setup app for mountain bikers, combining passive Strava ride sync, structured service tracking, setup calculations, and contextual AI support.",
+    "summary": "Dialled MTB is a maintenance and setup app for mountain bikers, combining ride import from Apple Health and Health Connect, structured service tracking, setup calculations, and contextual AI support.",
     "desc": "Maintenance tracking, setup guidance, and AI support for MTB riders.",
     "link": "/apps/dialled-mtb",
     "caseFileUrl": "/apps/dialled-mtb",
