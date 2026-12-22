@@ -3353,3 +3353,22 @@ logged 3 evaluation errors. After the fix it logged 0. `jest.config.cjs` exclude
 After: `test:rules` 3 suites passed, 26 tests passed; `dashboard:test` 7 suites passed, 15 tests passed.
 
 **Not deployed.** David runs, after review: `firebase deploy --only storage --project stea-775cd`.
+
+## 2026-12-22 — New OpenAI model, and no Strava data in the Dialled dashboard "ask" (D-SITE-116)
+
+OpenAI shuts down `gpt-4.1-mini` and `gpt-4o` on 14 January 2027 and names `gpt-6-luna` as the
+replacement for both. David approved building this on 2026-12-22.
+
+- **Dialled dashboard ask, SoRR Control analysis, PAYGO analysis:** share `src/lib/openaiChat.js`.
+  `OPENAI_MODEL` is no longer read. The new model refuses our temperature unless reasoning is off, and
+  older models refuse the reasoning setting, so the model and its settings have to change together.
+- **Career Ops and Squared:** default is now `gpt-6-luna` with reasoning off, and `max_tokens` becomes
+  `max_completion_tokens`. The `CAREER_OPENAI_MODEL` overrides still work. **If either is set in Vercel to
+  a model that shuts down on 14 January, change it there.**
+- **Ask:** Strava's API Policy (5.3) bans sending its data, or anything worked out from it, to an AI
+  model. The ask now reads its own copy (`dashboardSnapshots/latestForAsk`), built with Strava rides and
+  connections removed first, and only jobs due by date. It also leaves out the email of whoever last
+  refreshed. The copy is written with each refresh, so press Refresh once after deploying.
+
+Not changed: the dashboard itself still shows Strava figures, which the same policy (5.4) doesn't allow.
+That is part of the Strava removal plan in the Dialled repo.

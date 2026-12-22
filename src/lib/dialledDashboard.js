@@ -3,6 +3,7 @@ import { BetaAnalyticsDataClient } from '@google-analytics/data';
 import { getDialledMtbAdmin } from '@/lib/dialledMtbAdmin';
 
 const SNAPSHOT_COLLECTION = 'dashboardSnapshots';
+const ASK_SNAPSHOT_DOC = 'latestForAsk';
 const SNAPSHOT_SCHEMA_VERSION = 2;
 const GA4_LAUNCH_DATE = '2026-05-01';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -130,6 +131,47 @@ export const METRIC_DEFINITIONS = `
 - onboarding.bikesCreatedLast30d: platform-wide count of users whose first bike was created in the last 30 days. Used alongside GA4's empty_garage_prompt_shown/_dismissed/_cta_tapped events as a correlational read on the home-screen empty-garage prompt — GA4 events cannot be joined to individual users here, so this is not per-tapper attribution.
 - maintenanceEngagementFunnel contains independent GA4 counts. Legacy shown events count Home loads, not visibility. Single task completions differ from service history entries. Unknown dimensions and nav sources cannot be attributed. Never infer a conversion rate from these totals.
 `.trim();
+
+// What the dashboard's "ask" may send to OpenAI. Strava's API Policy (5.3) bans its data, and
+// anything worked out from it, from AI prompts (D-SITE-116).
+export const ASK_METRIC_DEFINITIONS = METRIC_DEFINITIONS
+  .replace(' stravaConnected = Strava OAuth connection exists;', '')
+  .replace(/^- maintenanceEngagementFunnel.*$/m, '- maintenanceDue counts only jobs due by date.');
+
+const mentionsStrava = (value) => /strava/i.test(String(value));
+
+function withoutStrava(value) {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => !(item && typeof item === 'object' ? Object.values(item) : [item])
+        .some((field) => typeof field === 'string' && mentionsStrava(field)))
+      .map(withoutStrava);
+  }
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).filter(([key]) => !mentionsStrava(key)).map(([key, item]) => [key, withoutStrava(item)]),
+  );
+}
+
+/** Built from data with Strava taken out first, so no total can include it. */
+export function buildAskSnapshot(raw, options) {
+  const snapshot = buildSnapshot({
+    ...raw,
+    rides: raw.rides.filter((ride) => normalizeRideSource(ride.source) !== 'strava' && !ride.stravaActivityId),
+    stravaConnections: [],
+    users: raw.users.map((user) => ({ ...user, stravaConnected: false })),
+    // Jobs due by rides, hours or distance are worked out from totals that include Strava rides.
+    maintenanceTasks: raw.maintenanceTasks.map((task) => ({ ...task, isDue: task.triggerType === 'calendar' && task.isDue === true })),
+  }, options);
+  delete snapshot.actorEmail;
+  // The app reports these with the rider's due count, which has the same problem.
+  delete snapshot.maintenanceEngagementFunnel;
+  if (snapshot.ga4.shownByDueCountAndBike) {
+    const { shownByDueCountAndBike, ...ga4 } = snapshot.ga4;
+    snapshot.ga4 = ga4;
+  }
+  return withoutStrava(snapshot);
+}
 
 function toIso(value) {
   if (!value) return null;
@@ -835,19 +877,15 @@ export async function computeDashboardSnapshot({ trigger = 'manual', actorEmail 
 
   const [raw, ga4, history] = await Promise.all([fetchFirestoreSource(db), fetchGa4Metrics(), fetchSnapshotHistory(db)]);
 
-  const snapshot = buildSnapshot(raw, {
-    generatedAt: new Date().toISOString(),
-    trigger,
-    actorEmail,
-    ga4,
-    history,
-  });
+  const options = { generatedAt: new Date().toISOString(), trigger, actorEmail, ga4, history };
+  const snapshot = buildSnapshot(raw, options);
   snapshot.durationMs = Date.now() - startedAt;
 
   const dayKey = snapshot.generatedAt.slice(0, 10);
   const batch = db.batch();
   batch.set(db.collection(SNAPSHOT_COLLECTION).doc(dayKey), snapshot);
   batch.set(db.collection(SNAPSHOT_COLLECTION).doc('latest'), snapshot);
+  batch.set(db.collection(SNAPSHOT_COLLECTION).doc(ASK_SNAPSHOT_DOC), buildAskSnapshot(raw, options));
   await batch.commit();
 
   return snapshot;
@@ -856,5 +894,11 @@ export async function computeDashboardSnapshot({ trigger = 'manual', actorEmail 
 export async function getLatestDashboardSnapshot() {
   const { db } = getDialledMtbAdmin();
   const doc = await db.collection(SNAPSHOT_COLLECTION).doc('latest').get();
+  return doc.exists ? doc.data() : null;
+}
+
+export async function getLatestAskSnapshot() {
+  const { db } = getDialledMtbAdmin();
+  const doc = await db.collection(SNAPSHOT_COLLECTION).doc(ASK_SNAPSHOT_DOC).get();
   return doc.exists ? doc.data() : null;
 }

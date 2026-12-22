@@ -3,6 +3,7 @@ import path from 'path';
 import { readFile } from 'fs/promises';
 import { POC_CONTEXT_PRIMER, POC_DOCUMENTS } from '@/lib/sorr/poc-analysis-documents';
 import { verifySorrSession } from '@/lib/sorr/controlui-server';
+import { OPENAI_CHAT } from '@/lib/openaiChat';
 
 function tokenize(value) {
   return String(value || '')
@@ -71,7 +72,6 @@ export async function POST(request) {
       );
     }
 
-    const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
     const indexedDocs = await loadIndexableDocs();
     const terms = tokenize(question);
     const ranked = indexedDocs
@@ -94,8 +94,7 @@ export async function POST(request) {
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model,
-        temperature: 0.2,
+        ...OPENAI_CHAT,
         messages: [
           {
             role: 'system',
@@ -135,7 +134,7 @@ export async function POST(request) {
         cite: `[${index + 1}]`,
       })),
       listedDocs: POC_DOCUMENTS,
-      model,
+      model: OPENAI_CHAT.model,
     });
   } catch (error) {
     return NextResponse.json(

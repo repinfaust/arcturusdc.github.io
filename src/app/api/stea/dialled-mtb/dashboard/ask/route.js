@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
-import { METRIC_DEFINITIONS, getLatestDashboardSnapshot } from '@/lib/dialledDashboard';
+import { ASK_METRIC_DEFINITIONS, getLatestAskSnapshot } from '@/lib/dialledDashboard';
+import { OPENAI_CHAT } from '@/lib/openaiChat';
 import { verifySteaWorkspaceAccess } from '@/lib/steaAccessServer';
 
 export const runtime = 'nodejs';
@@ -55,20 +56,20 @@ export async function POST(request) {
   }
 
   try {
-    const snapshot = await getLatestDashboardSnapshot();
+    const snapshot = await getLatestAskSnapshot();
     if (!snapshot) {
-      return json({ error: 'No dashboard snapshot exists yet. Open the dashboard or hit Refresh first.' }, 409);
+      return json({ error: 'No data to ask about yet. Hit Refresh on the dashboard first.' }, 409);
     }
 
-    const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
     const systemPrompt = [
       'You are the analytics assistant for Dialled MTB, a mountain-bike maintenance and setup app.',
       'Answer questions from the founders using ONLY the snapshot JSON provided. Be concise, quantitative, and practical.',
       'If the snapshot cannot answer a question, say so plainly rather than guessing. All money-free product metrics; user ids are pseudonymous.',
+      'Rides imported from Strava, and anything worked out from them, are left out. Ride figures are therefore lower than on the dashboard; say so when asked about rides.',
       `The snapshot was generated at ${snapshot.generatedAt} (trigger: ${snapshot.trigger}).`,
       '',
       'Metric definitions:',
-      METRIC_DEFINITIONS,
+      ASK_METRIC_DEFINITIONS,
       '',
       'Snapshot JSON:',
       JSON.stringify(snapshot),
@@ -81,8 +82,7 @@ export async function POST(request) {
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model,
-        temperature: 0.2,
+        ...OPENAI_CHAT,
         messages: [
           { role: 'system', content: systemPrompt },
           ...sanitizeHistory(body?.history),
@@ -100,7 +100,7 @@ export async function POST(request) {
     const answer = payload?.choices?.[0]?.message?.content?.trim();
     if (!answer) return json({ error: 'No answer returned from model.' }, 502);
 
-    return json({ answer, model, generatedAt: snapshot.generatedAt });
+    return json({ answer, model: OPENAI_CHAT.model, generatedAt: snapshot.generatedAt });
   } catch (error) {
     console.error('[dialled-dashboard] ask failed', error);
     return json({ error: error?.message || 'Unexpected error' }, 500);

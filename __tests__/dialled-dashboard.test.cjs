@@ -52,3 +52,21 @@ test('daily retention uses mature cohorts and leaves unreported rows distinct',a
  assert.deepEqual(result.days[1],{day:7,active:2,total:8,reported:1});
  assert.equal(result.days[3].reported,0);
 });
+test('ask copy leaves out Strava and anything worked out from it',()=>{
+ const raw={users:[{id:'u',createdAt:old,stravaConnected:true}],bikes:[],aiInsights:[],advisorHistory:[],feedback:[],maintenanceEntries:[],
+  rides:[{ownerUid:'u',source:'strava',createdAt:recent},{ownerUid:'u',source:'health',createdAt:old},{ownerUid:'u',source:'manual',stravaActivityId:'9',createdAt:recent}],
+  maintenanceTasks:[{ownerUid:'u',triggerType:'hours',isDue:true},{ownerUid:'u',triggerType:'calendar',isDue:true}],
+  stravaConnections:[{id:'u'}],userFeatureFlags:[]};
+ const ga4={eventCounts:[{eventName:'strava_connect_success',lifetime:3},{eventName:'bike_created',lifetime:2}],
+  shownByDueCountAndBike:[{hasActiveBike:true,dueCount:4,count:1}]};
+ const before=JSON.stringify(ga4);
+ const s=api.buildAskSnapshot(raw,{generatedAt,ga4,actorEmail:'someone@example.com'});
+ assert.doesNotMatch(JSON.stringify(s),/strava|dueCount|example\.com/i);
+ assert.equal(s.totals.totalRides,1);
+ assert.equal(s.users[0].rides,1);
+ assert.equal(s.users[0].lastRideAt,old);
+ assert.equal(s.users[0].maintenanceDue,1);
+ assert.deepEqual(s.ga4.eventCounts.map(e=>e.eventName),['bike_created']);
+ assert.equal(JSON.stringify(ga4),before);
+ assert.doesNotMatch(api.ASK_METRIC_DEFINITIONS,/strava/i);
+});

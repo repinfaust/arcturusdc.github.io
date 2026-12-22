@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getFirebaseAdmin } from '@/lib/firebaseAdmin';
 import { PAYGO_CONTEXT_PRIMER, PAYGO_POC_DOC_COLLECTION } from '@/lib/paygo/poc-analysis-documents';
+import { OPENAI_CHAT } from '@/lib/openaiChat';
 // TEMP 2026-06-23: unused while the auth gate is removed — restore with the guards below.
 // import { verifySorrSession } from '@/lib/sorr/controlui-server';
 
@@ -88,7 +89,6 @@ export async function POST(request) {
       );
     }
 
-    const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
     const indexedDocs = await loadIndexableDocsFromFirestore();
     const terms = tokenize(question);
     const ranked = indexedDocs
@@ -111,8 +111,7 @@ export async function POST(request) {
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model,
-        temperature: 0.2,
+        ...OPENAI_CHAT,
         messages: [
           {
             role: 'system',
@@ -150,7 +149,7 @@ export async function POST(request) {
         title: doc.title,
         cite: `[${index + 1}]`,
       })),
-      model,
+      model: OPENAI_CHAT.model,
     });
   } catch (error) {
     return NextResponse.json(

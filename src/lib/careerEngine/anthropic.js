@@ -1,9 +1,10 @@
 // Shared LLM call for the career-engine apps (Career Ops, Squared).
 // Primary provider: OpenAI (`CAREER_OPENAI_API_KEY` or `OPENAI_API_KEY`, model
-// `CAREER_OPENAI_MODEL` || `'gpt-4o'`). Falls back to Anthropic (`ANTHROPIC_API_KEY`,
+// `CAREER_OPENAI_MODEL` || `'gpt-6-luna'`). Falls back to Anthropic (`ANTHROPIC_API_KEY`,
 // `CAREER_ANTHROPIC_MODEL` || `'claude-sonnet-4-6'`) if OpenAI is not set or
 // returns a quota/auth failure (D-SITE-081).
-const OPENAI_MODEL = process.env.CAREER_OPENAI_MODEL || 'gpt-4o';
+const DEFAULT_OPENAI_MODEL = 'gpt-6-luna'; // gpt-4o shuts down 14 January 2027 (D-SITE-116)
+const OPENAI_MODEL = process.env.CAREER_OPENAI_MODEL || DEFAULT_OPENAI_MODEL;
 const ANTHROPIC_MODEL = process.env.CAREER_ANTHROPIC_MODEL || 'claude-sonnet-4-6';
 
 // Smart tier (D-SITE-089) for judgment-heavy calls — evaluate, tailor CV,
@@ -19,6 +20,9 @@ const ANTHROPIC_MODEL_SMART = process.env.CAREER_ANTHROPIC_MODEL_SMART || 'claud
 
 async function callOpenAI({ apiKey, system, prompt, maxTokens = 2000, cachedContext, tools, model = OPENAI_MODEL }) {
   const wantsWebSearch = Array.isArray(tools) && tools.some((t) => String(t?.type || t?.name || '').includes('web_search'));
+
+  // Reasoning would use up maxTokens and cut answers short. Models set by env keep their own default.
+  const reasoningOff = model === DEFAULT_OPENAI_MODEL;
 
   // When web search is requested (e.g. `research_company`), try OpenAI's Responses
   // API with `web_search_preview` first, then fall back to Chat Completions.
@@ -40,6 +44,7 @@ async function callOpenAI({ apiKey, system, prompt, maxTokens = 2000, cachedCont
           input,
           tools: [{ type: 'web_search_preview' }],
           max_output_tokens: maxTokens,
+          ...(reasoningOff ? { reasoning: { effort: 'none' } } : {}),
         }),
       });
       const rPayload = await rRes.json();
@@ -74,7 +79,8 @@ async function callOpenAI({ apiKey, system, prompt, maxTokens = 2000, cachedCont
     },
     body: JSON.stringify({
       model,
-      max_tokens: maxTokens,
+      max_completion_tokens: maxTokens,
+      ...(reasoningOff ? { reasoning_effort: 'none' } : {}),
       messages,
     }),
   });
