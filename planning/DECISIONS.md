@@ -3372,3 +3372,12 @@ replacement for both. David approved building this on 2026-12-22.
 
 Not changed: the dashboard itself still shows Strava figures, which the same policy (5.4) doesn't allow.
 That is part of the Strava removal plan in the Dialled repo.
+
+## 2026-12-22 — PAYGO sign-in back on (D-SITE-117, ends the temporary state in D-SITE-015)
+
+David asked for the PAYGO sign-in check to be turned back on. All three layers are restored together, as
+D-SITE-015 requires: the page's magic-link gate, the analysis route, and the runtime asset route. Restoring
+only the analysis route would have left the page open with its assistant refusing everyone.
+
+**Check before deploying:** the gate came off because Ensek's proxy blocked `identitytoolkit.googleapis.com`.
+If IT haven't fixed that, nobody on the Ensek network can sign in, and the whole demo is unavailable to them.

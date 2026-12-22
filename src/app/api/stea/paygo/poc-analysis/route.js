@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { getFirebaseAdmin } from '@/lib/firebaseAdmin';
 import { PAYGO_CONTEXT_PRIMER, PAYGO_POC_DOC_COLLECTION } from '@/lib/paygo/poc-analysis-documents';
 import { OPENAI_CHAT } from '@/lib/openaiChat';
-// TEMP 2026-06-23: unused while the auth gate is removed — restore with the guards below.
-// import { verifySorrSession } from '@/lib/sorr/controlui-server';
+import { verifySorrSession } from '@/lib/sorr/controlui-server';
 
 function tokenize(value) {
   return String(value || '')
@@ -45,19 +44,10 @@ async function loadIndexableDocsFromFirestore() {
 }
 
 export async function GET(request) {
-  // TEMP 2026-06-23: SoRR session check disabled while the PAYGO page auth gate is
-  // removed (Ensek proxy blocks Firebase magic-link sign-in; IT ticket open). With
-  // the gate gone, no session cookie is set, so this guard would 401 the embedded
-  // Doc Assistant. RESTORE alongside the page gate — re-enable the two blocks below.
-  //
-  // Layer 2 of 3. Restore ALL THREE together (see D-SITE-015):
-  //   1. src/app/apps/stea/paygo/page.js (PaygoMagicLinkGate wrapper)
-  //   2. this file (both GET and POST guards)
-  //   3. src/app/apps/stea/paygo/runtime/[...asset]/route.js (verifySession on GET)
-  // const session = await verifySorrSession(request);
-  // if (!session.authenticated) {
-  //   return NextResponse.json({ error: session.error || 'Unauthorized' }, { status: 401 });
-  // }
+  const session = await verifySorrSession(request);
+  if (!session.authenticated) {
+    return NextResponse.json({ error: session.error || 'Unauthorized' }, { status: 401 });
+  }
 
   return NextResponse.json({
     note: 'PAYGO document analysis is enabled. Source specs are loaded server-side from Firebase and are not publicly exposed.',
@@ -66,12 +56,10 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    // TEMP 2026-06-23: SoRR session check disabled — see note on GET above. RESTORE
-    // alongside the page gate.
-    // const session = await verifySorrSession(request);
-    // if (!session.authenticated) {
-    //   return NextResponse.json({ error: session.error || 'Unauthorized' }, { status: 401 });
-    // }
+    const session = await verifySorrSession(request);
+    if (!session.authenticated) {
+      return NextResponse.json({ error: session.error || 'Unauthorized' }, { status: 401 });
+    }
 
     const body = await request.json();
     const question = String(body?.question || '').trim();
