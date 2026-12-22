@@ -401,7 +401,7 @@ function JourneysTab() {
             src={`${JOURNEY_BASE}/09-maintenance-gate.png`}
             screen="Maintenance tab — Premium gate"
             axis="premium"
-            caption="Full maintenance tracking is Premium. Free riders still get reminders and the single-task mark-serviced from the bike screen; this whole-tab tracker is the paid surface."
+            caption="Reminders and due alerts are Premium. Free riders get service logging, history and interval counters on their active bike, but no reminders."
             pills={[
               { event: 'paywall_shown', axis: 'premium', note: "source='log_service' on upgrade tap", top: 66, left: 50 },
             ]}

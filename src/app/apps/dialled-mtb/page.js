@@ -78,7 +78,7 @@ export default function DialledMtb() {
             <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5 text-white">
               <Feature
                 title="Maintenance Tracking"
-                desc="Stop guessing when your fork was last serviced. Dialled tracks your maintenance across every component — drivetrain, suspension, brakes, bearings, and more — triggered by ride count, hours, or calendar intervals. Get reminders before things go wrong, not after."
+                desc="Stop guessing when your fork was last serviced. Dialled tracks your maintenance across every component — drivetrain, suspension, brakes, bearings, and more — triggered by ride count, hours, or calendar intervals. Get reminders with Premium before things go wrong, not after."
                 icon="wrench"
               />
               <Feature
@@ -123,7 +123,7 @@ export default function DialledMtb() {
                 <AccordionItem question="What components does the Maintenance Tracker cover?">
                   <p>
                     Drivetrain, suspension, brakes, bearings, and more. You set intervals by ride count,
-                    hours, or calendar — Dialled reminds you before things go wrong, not after.
+                    hours, or calendar. With Premium, Dialled reminds you before things go wrong, not after.
                   </p>
                 </AccordionItem>
                 <AccordionItem question="How do the setup calculators work?">
