@@ -3381,3 +3381,13 @@ only the analysis route would have left the page open with its assistant refusin
 
 **Check before deploying:** the gate came off because Ensek's proxy blocked `identitytoolkit.googleapis.com`.
 If IT haven't fixed that, nobody on the Ensek network can sign in, and the whole demo is unavailable to them.
+
+## 2026-12-23 — Dialled MTB privacy policy replaced (D-SITE-118)
+
+The July policy no longer matched the app: it said data stayed in London, that Advisor questions weren't stored,
+and that sign-in was Google only. The new text was checked against the Dialled app and server code and approved
+by David on 2026-12-23. It adds the legal basis for each use, withdrawing consent and complaining to the ICO.
+
+- **Source text:** `docs/privacy-policy-3.7.0.md` in the Dialled repo. Change both together.
+- **When app 3.7.0 is live:** add that new Strava connections have ended.
+- **When the old Strava rows are erased from BigQuery:** say the support summary holds nothing from Strava.

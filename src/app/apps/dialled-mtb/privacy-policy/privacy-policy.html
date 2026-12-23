@@ -137,6 +137,11 @@
     a:hover { text-decoration: underline; }
     strong { color: var(--text); font-weight: 600; }
 
+    /* Legal basis table */
+    .basis-table { width: 100%; border-collapse: collapse; margin: 16px 0 20px; font-size: 15px; }
+    .basis-table th { background: var(--surface-2); border: 1px solid var(--border); padding: 10px 14px; text-align: left; font-size: 13px; color: var(--muted); }
+    .basis-table td { border: 1px solid var(--border); padding: 10px 14px; color: #c0c0d0; vertical-align: top; }
+
     .contact-box {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -180,120 +185,138 @@
 
   <div class="hero">
     <h1><span>Privacy</span> Policy</h1>
-    <p class="meta">Last updated: July 2026 &nbsp;&middot;&nbsp; Applies to: Dialled MTB Android &amp; iOS apps, v0.1 and later</p>
+    <p class="meta">Last updated: 23 December 2026 &nbsp;&middot;&nbsp; Applies to the Dialled MTB Android and iOS apps</p>
   </div>
 
   <div class="summary">
     <div class="summary-box">
       <div class="summary-label">The short version</div>
-      <p>Dialled collects only what it needs to track your bike maintenance and rides. Your ride data comes from Strava if you connect it &mdash; we only read it, we never post on your behalf. AI Advisor questions are sent to OpenAI to generate replies (Premium only). Subscription billing is handled entirely by Apple or Google &mdash; we never see your payment details. We do not sell your data and we do not run display advertising.</p>
+      <p>Dialled collects what it needs to track your bike's setup, maintenance and rides. Rides come from what you log, from Apple Health or Health Connect if you connect them, or from Strava if you've connected it. We only read from those services; we never post or write back. Some Premium features send information to OpenAI to generate answers. Payments are handled by Apple or Google, and subscription status by RevenueCat; we never see your card details. We don't sell your data and we don't show ads.</p>
     </div>
   </div>
 
   <div class="content">
 
     <h2>1. Who we are</h2>
-    <p>Dialled MTB is provided by Arcturus Digital Consulting, registered in England and Wales. Questions about this policy can be directed to <a href="mailto:help@arcturusdc.com">help@arcturusdc.com</a>.</p>
+    <p>Dialled MTB is provided by Arcturus Digital Consulting Ltd, registered in England and Wales. We decide how your data is used, which makes us the "data controller". Contact: <a href="mailto:help@arcturusdc.com">help@arcturusdc.com</a>.</p>
 
-    <h2>2. What data we collect and why</h2>
+    <h2>2. What we collect and why</h2>
 
-    <h3>Account information</h3>
-    <p>When you sign in with Google, we receive your name, email address, and a Google user identifier. This is used solely to identify your account and keep your data consistent across devices. We do not receive your Google password.</p>
+    <h3>Account</h3>
+    <p>You sign in with Google, Apple or Microsoft. We receive your name (if the provider shares it), your email address (with Apple this may be a private relay address) and an account identifier. We never receive your password.</p>
 
-    <h3>Bike profiles</h3>
-    <p>Bike details you enter &mdash; brand, model, type, wheel size, travel, and riding style &mdash; are stored in your account so the maintenance tracker and setup calculators can work correctly. Free accounts store one bike profile. Premium accounts store unlimited profiles. This data stays in your account and is not shared.</p>
+    <h3>Bikes and setup</h3>
+    <p>We store what you enter about your bikes (name, brand, model, type, wheel size, travel, riding style, tyres) and your setup inputs (rider weight, unit preference, fork travel, shock stroke, tyre widths). We also store the setup recommendations Dialled calculates (pressures and sag) so they're there next time.</p>
 
-    <h3>Setup calculator inputs</h3>
-    <p>When you use the Setup Calculator, the following inputs are saved per bike profile so your preferences persist between sessions:</p>
+    <h3>Maintenance and service</h3>
+    <p>We store your service tasks, completions, service log entries (including any notes, costs and mileage) and the intervals you set.</p>
+
+    <h3>Photos</h3>
+    <p>If you scan or attach a service receipt, or add a screenshot to feedback, it's stored in your account.</p>
+
+    <h3>Rides you log</h3>
+    <p>We store each ride's date, duration, distance and the bike it was on, plus anything else you add (title, elevation, notes).</p>
+
+    <h3>Strava</h3>
+    <p>If you've connected Strava, we read your recent activities. We import those recorded on a Strava bike you've linked to a Dialled bike: the date, duration, distance, elevation gain and activity name. We store the Strava access tokens needed to keep importing. We never read heart rate, power or GPS routes, and we never post to Strava. Disconnecting in Settings ends our access.</p>
+
+    <h3>Apple Health and Health Connect</h3>
+    <p>If you connect Apple Health or Health Connect, Dialled reads your cycling workouts on your phone and saves each ride's date, duration and distance to your account. On Android we also save elevation gain and the ride's title. We keep a short record of your most recent check: when it ran, how many rides were found, imported or skipped, and why. This helps us fix imports that go wrong. It contains no ride dates, distances, routes or locations, and is overwritten each time. We don't use Health data for advertising or send it to Google Analytics. We don't read heart rate, calories, sleep or any other health data, we never write to Apple Health or Health Connect, and no Health access token leaves your phone. If you disconnect, imports stop; rides already imported stay in your account until you delete them.</p>
+
+    <h3>AI features (OpenAI)</h3>
+    <p>These features send information to OpenAI to generate a response. From version 3.7.0, we ask your permission first, and you can turn them off in Settings.</p>
     <ul>
-      <li>Rider weight and unit preference (kg or lbs)</li>
-      <li>Riding style (XC, Trail, or Enduro)</li>
-      <li>Fork travel and shock stroke (mm)</li>
-      <li>Tyre width preference</li>
+      <li><strong>AI Advisor:</strong> your question, plus your active bike's name, brand, model, type, wheel size, travel, and suspension and tyre setup, your riding style, your weight if you've added it, jobs that are due, and past services (titles, types, dates and costs). We don't send ride totals or mileage. Your questions are stored in your account and used to apply the daily limit.</li>
+      <li><strong>Receipt scanning:</strong> the receipt photo you choose, so the service details can be read from it. The photo is sent whole, so anything shown on it is included, such as your name, address or phone number. Cover anything you'd rather not share.</li>
+      <li><strong>Service-interval suggestions:</strong> the part's type, brand, model and year, and the service job.</li>
     </ul>
-    <p>Terrain selection is treated as ride-specific and is not saved to your profile. Calculated PSI and pressure outputs are derived on-device and are not stored independently.</p>
+    <p>We don't add your name, email or location to anything we send to OpenAI.</p>
 
-    <h3>Maintenance records</h3>
-    <p>Service task completions, notes you add, and maintenance history are stored in your account. This data is yours &mdash; it is not analysed, shared, or used for any purpose other than powering your maintenance tracker. Full maintenance tracking is a Premium feature.</p>
+    <h3>Subscriptions</h3>
+    <p>Payments are processed by Apple or Google; we never receive your card details or billing address. Subscription status is managed by RevenueCat, which receives your Dialled account ID, your purchase and renewal events from Apple or Google, and any community code you've applied.</p>
 
-    <h3>Ride data (Strava)</h3>
-    <p>If you connect your Strava account, we request read-only access to your activity data. Specifically:</p>
-    <ul>
-      <li>Activity type (we only process rides tagged as MountainBikeRide)</li>
-      <li>Distance, duration, and date of qualifying rides</li>
-      <li>Activity name (stored for display in your ride log)</li>
-    </ul>
-    <p><strong>We never post to Strava on your behalf.</strong> We never read heart rate, power, GPS route data, or any data beyond what is listed above. You can disconnect Strava at any time in Settings, which revokes our access immediately.</p>
+    <h3>Community codes</h3>
+    <p>If you use a community or club code, we record the code, the campaign and the partner it belongs to. Where a partner earns commission, we calculate it from your subscription payments. Partners see totals, not who you are.</p>
 
-    <h3>Ride data (Health Connect / Apple Health)</h3>
-    <p><strong>Health Connect (Android) and Apple Health (iOS):</strong> If you choose to connect Health Connect or Apple Health, Dialled reads your cycling workouts only &mdash; the activity type, distance, duration, date, and elevation of rides identified as cycling. This is read on your device and used solely to update the ride and maintenance counters for the bike you assign the ride to. We do not read heart rate, calories, steps, sleep, body measurements, or any other health data. We do not write any data back to Health Connect or Apple Health. We do not store any Health Connect or Apple Health access token on our servers &mdash; the read happens on your device and only a summary of each ride (distance, duration, date, elevation) is saved to your account. You can disconnect at any time in Settings, and you can revoke access directly in Health Connect (Android) or the Health app (iOS).</p>
-    <p>Unlike Strava, Health Connect and Apple Health do not tell Dialled which bike a ride was on. Imported rides are assigned to your active bike by default and can be reassigned to any of your bikes in the app.</p>
+    <h3>Coach snapshot links (optional)</h3>
+    <p>You can create a time-limited link that shows parts of a bike you choose (for example its name, setup, maintenance and ride summary) to anyone you send it to. You can revoke a link at any time.</p>
 
-    <h3>AI Advisor questions (Premium)</h3>
-    <p>When you use the AI Advisor, your question is sent to <strong>OpenAI's API</strong> along with context about your bike (model, ride count, overdue tasks). This feature is available to Premium subscribers only.</p>
-    <p><strong>What OpenAI receives:</strong></p>
-    <ul>
-      <li>The text of your question</li>
-      <li>Your bike type, ride count, and overdue task list</li>
-    </ul>
-    <p><strong>What OpenAI does not receive:</strong></p>
-    <ul>
-      <li>Your name, email, or Google account details</li>
-      <li>Your location</li>
-      <li>Your Strava account or full ride history</li>
-    </ul>
-    <p>We have configured OpenAI API access to opt out of data use for model training where this option is available. See <a href="https://openai.com/privacy">openai.com/privacy</a> for full details. AI Advisor conversation history is session-only and is not stored after you close the screen.</p>
+    <h3>Notifications</h3>
+    <p>If you turn on service reminders, we store your phone's notification token so we can send them. You can turn reminders off in Settings.</p>
 
-    <h3>Subscription and payment</h3>
-    <p>Premium subscriptions are processed entirely by Apple (App Store) or Google (Google Play). We do not receive, handle, or store your payment card details or billing address. We receive only a confirmation of your subscription status &mdash; active, cancelled, or expired &mdash; from the relevant platform. For billing queries, contact Apple or Google directly via your account settings.</p>
+    <h3>NFC tags (Labs)</h3>
+    <p>If you use NFC bike switching, we store the tag identifiers you pair with your bikes.</p>
 
-    <h3>Affiliate and partner links</h3>
-    <p>Dialled MTB may surface links to partner retailers or brands as part of discount or affiliate arrangements. If you follow one of these links and make a purchase, the retailer may confirm that transaction to us for commission tracking purposes. We do not receive your payment details or personal information from these transactions beyond what the retailer's own privacy policy permits. We do not use tracking pixels, profiling, or third-party advertising networks.</p>
+    <h3>Feedback</h3>
+    <p>If you send feedback, we store your message and any screenshot you attach, with your account ID, so we can reply.</p>
+
+    <h3>Where you heard about us</h3>
+    <p>If you answer "Where did you hear about us?", we store your answer. On Android we also store the campaign details from the Play Store link you installed from, if there were any.</p>
 
     <h3>Account service emails</h3>
-    <p>We may email registered users about the state of their own account &mdash; for example, a reminder that no bike profile has been added yet, or that a bike profile is missing setup details. These are service messages about your account, not marketing: we send them under <strong>legitimate interests</strong> rather than consent, they never mention Premium, pricing, or offers, and every email includes a link to unsubscribe from account emails or delete your account entirely. These emails are sent using <strong>Loops</strong>, which delivers on our behalf via Amazon SES in the United States. This is an international transfer of your name and email address, covered by Loops' Data Processing Agreement, which incorporates the UK International Data Transfer Addendum to the EU Standard Contractual Clauses.</p>
+    <p>We may email you about the state of your own account, for example if no bike has been added yet. These are service messages, not marketing. They never mention Premium, pricing or offers, and every email includes a link to unsubscribe or delete your account. They're sent by Loops, which delivers through Amazon SES in the United States. Loops receives your email address, your sign-up date and, if your bike's setup is incomplete, the bike's name and which details are missing.</p>
 
     <h3>Usage analytics</h3>
-    <p>We use <strong>Firebase Analytics</strong> and <strong>Google Analytics</strong> (both Google) to understand how the app is used &mdash; for example, how often features are opened, how users navigate between screens, and which functions are most used. Both services collect anonymised, aggregated data. Neither contains personal information, message content, or anything that identifies you individually. This data is used solely to understand what is working well and to improve the app. Google Analytics data may be processed on servers outside the UK; it is governed by Google's privacy policy and standard contractual clauses for international transfers.</p>
+    <p>With your permission, we use Google Analytics for Firebase to see how the app is used, for example which features are opened and how people move between screens. It uses a random app-instance identifier and general properties such as how you signed in. Google also works out your rough area, such as your city, from your internet address. It doesn't receive your name, email, account ID, ride details or Health data. You can turn analytics off at any time in Settings.</p>
 
-    <h2>3. Where your data is stored</h2>
-    <p>Your account data, bike profiles, ride records, and maintenance history are stored on <strong>Google Firebase / Firestore</strong> servers in the <strong>europe-west2 (London)</strong> region. Your data is held in the United Kingdom.</p>
-    <p>Two exceptions: questions sent to the AI Advisor are processed by OpenAI on servers outside the UK, with no personal identifying information included, as described in section 2. Account service emails are sent via Loops on Amazon SES infrastructure in the United States, transferring your name and email address, also as described in section 2.</p>
+    <h3>How often you open the app</h3>
+    <p>We keep a count of the days on which you've opened Dialled, and the last day counted. It isn't a history of when you used the app.</p>
 
-    <h2>4. How long we keep your data</h2>
-    <p>Your data is kept for as long as your account is active. If you delete your account (via Settings &rarr; Delete Account), all bike profiles, ride records, and maintenance history are permanently deleted within 30 days. Firebase Analytics data is anonymised and cannot be attributed to a deleted account.</p>
-    <p>Cancelling a Premium subscription does not delete your account or data. Your account reverts to Free tier access. You can delete your account at any time independently of your subscription status.</p>
+    <h3>Support summary</h3>
+    <p>To fix problems and understand how Dialled is used, we keep a summary of your account in Google Cloud (BigQuery), stored in the European Union. It includes your app settings, your bikes' name, brand, model and type, your ride and service counts, your subscription status, any community code you've used, where you heard about us, and the date, duration and distance of recent rides. It doesn't include your name, email address, ride notes or routes. Only the Dialled team uses it.</p>
 
-    <h2>5. Third-party services</h2>
+    <h2>3. Our legal basis</h2>
+    <p>UK and EU law says we must have a legal reason for each way we use your data.</p>
+    <table class="basis-table">
+      <tr><th>Reason</th><th>What it covers</th></tr>
+      <tr><td><strong>Contract:</strong> we need it to provide the app you signed up for</td><td>Account, bikes and setup, maintenance, receipts you attach, rides you log, Strava import if you've connected it, subscriptions, applying a community code, coach links, NFC tags</td></tr>
+      <tr><td><strong>Consent:</strong> you choose, and can change your mind</td><td>Apple Health and Health Connect, AI features (we ask from version 3.7.0), usage analytics, service reminders</td></tr>
+      <tr><td><strong>Legitimate interests:</strong> we have a fair reason that doesn't override your rights</td><td>Support and feedback, the support summary, keeping Dialled secure and working, account service emails, counting the days you open the app, where you heard about us, working out partner commission</td></tr>
+      <tr><td><strong>Legal obligation:</strong> the law requires it</td><td>Answering requests about your data rights</td></tr>
+    </table>
+    <p><strong>If you use a version older than 3.7.0,</strong> AI features don't ask first. We use your data there because you asked for an answer (contract). Once 3.7.0 is available, update to choose.</p>
+
+    <h2>4. Where your data is stored and processed</h2>
+    <p>Your account data, bikes, rides, maintenance records and photos are stored in Google Firebase in the <strong>European Union</strong>. The support summary is in Google BigQuery in the EU. Our server functions run on Google Cloud in the <strong>United States</strong>, so your data is processed there when the app saves or imports something. Other transfers outside the UK: OpenAI (Premium AI features), RevenueCat (subscriptions) and Loops through Amazon SES (account emails), as described above. Each is covered by the provider's data processing terms and standard contractual clauses.</p>
+
+    <h2>5. How long we keep your data</h2>
+    <p>We keep your data while your account is active.</p>
     <ul>
-      <li><strong>Google Firebase</strong> &mdash; authentication, database, and in-app analytics. <a href="https://firebase.google.com/support/privacy">Firebase Privacy</a></li>
-      <li><strong>Google Analytics</strong> &mdash; anonymised usage and navigation analytics. <a href="https://policies.google.com/privacy">Google Privacy Policy</a></li>
-      <li><strong>Strava</strong> &mdash; optional ride data integration. <a href="https://www.strava.com/legal/privacy">Strava Privacy Policy</a></li>
-      <li><strong>Health Connect (Android)</strong> &mdash; optional ride data integration. <a href="https://health.google/health-connect-android/privacy-policy/">Health Connect Privacy Policy</a></li>
-      <li><strong>Apple Health (iOS)</strong> &mdash; optional ride data integration; data stays on device and under Apple's Health privacy terms. <a href="https://www.apple.com/legal/privacy/en-ww/">Apple Privacy Policy</a></li>
-      <li><strong>OpenAI</strong> &mdash; AI Advisor responses (Premium only). <a href="https://openai.com/privacy">OpenAI Privacy Policy</a></li>
-      <li><strong>Loops</strong> &mdash; account service email delivery, via Amazon SES in the United States. <a href="https://loops.so/privacy">Loops Privacy Policy</a></li>
-      <li><strong>Apple App Store / Google Play</strong> &mdash; subscription billing and payment processing.</li>
-      <li><strong>Affiliate partners</strong> &mdash; purchase confirmation for commission tracking only, as described in section 2. No advertising or profiling data is shared.</li>
+      <li><strong>Delete Data</strong> in Settings deletes your bikes, rides, service history, receipts, Advisor questions and coach links, and disconnects Strava. It keeps your account, subscription, community code and any feedback you've sent.</li>
+      <li><strong>Delete Account</strong> deletes your account and everything listed in section 2 within 30 days, including your photos, Advisor questions, NFC tags, coach links, feedback, the support summary, your Loops contact and your RevenueCat record. If you used a partner's code, we keep the commission amounts without anything that identifies you.</li>
+    </ul>
+    <p>Analytics data isn't linked to your account, so we can't find or delete it for one person. Apple and Google keep their own purchase records under their policies. Cancelling Premium doesn't delete your account or data; your account goes back to the free tier.</p>
+
+    <h2>6. Services we use</h2>
+    <ul>
+      <li><strong>Google Firebase / Google Cloud</strong>: sign-in, database, file storage, server functions, notifications, analytics and the support summary. <a href="https://firebase.google.com/support/privacy">Firebase privacy</a>, <a href="https://policies.google.com/privacy">Google privacy policy</a></li>
+      <li><strong>Apple, Google, Microsoft</strong>: sign-in. <a href="https://www.apple.com/legal/privacy/en-ww/">Apple</a>, <a href="https://policies.google.com/privacy">Google</a>, <a href="https://www.microsoft.com/en-gb/privacy/privacystatement">Microsoft</a></li>
+      <li><strong>Apple Health / Health Connect</strong>: optional ride import. <a href="https://www.apple.com/legal/privacy/en-ww/">Apple</a>, <a href="https://health.google/health-connect-android/privacy-policy/">Health Connect</a></li>
+      <li><strong>Strava</strong>: ride import, if you've connected it. <a href="https://www.strava.com/legal/privacy">Strava privacy policy</a></li>
+      <li><strong>OpenAI</strong>: Premium AI features. <a href="https://openai.com/privacy">OpenAI privacy policy</a></li>
+      <li><strong>RevenueCat</strong>: subscription management. <a href="https://www.revenuecat.com/privacy">RevenueCat privacy policy</a></li>
+      <li><strong>Apple App Store / Google Play</strong>: payments</li>
+      <li><strong>Loops (Amazon SES)</strong>: account service emails. <a href="https://loops.so/privacy">Loops privacy policy</a></li>
     </ul>
 
-    <h2>6. Children</h2>
-    <p>Dialled MTB is intended for users aged 13 and over. We do not knowingly collect data from children under 13. If you believe a child has created an account, please contact us and we will delete it.</p>
+    <h2>7. Children</h2>
+    <p>Dialled MTB is for people aged 13 and over. We don't knowingly collect data from children under 13. If you believe a child has created an account, contact us and we'll delete it.</p>
 
-    <h2>7. Your rights (UK / GDPR)</h2>
-    <p>If you are in the UK or EU, you have rights under data protection law, including:</p>
+    <h2>8. Your rights (UK / EU)</h2>
+    <p>You have the right to:</p>
     <ul>
-      <li>The right to access the data we hold about you</li>
-      <li>The right to have your data corrected or deleted</li>
-      <li>The right to object to or restrict processing</li>
-      <li>The right to data portability</li>
+      <li>see your data and get a copy of it</li>
+      <li>correct or delete it</li>
+      <li>restrict how we use it, or object to it, including anything we do under legitimate interests</li>
+      <li>withdraw your consent at any time. Turn off analytics, AI features or service reminders in Settings, or disconnect Apple Health or Health Connect there. This doesn't affect what we did before you withdrew it.</li>
     </ul>
-    <p>Most of these rights can be exercised directly in the app via Settings. For requests relating to data processed by OpenAI or Strava on our behalf, contact us and we will assist.</p>
+    <p>You can delete your data or your account in Settings. For anything else, email <a href="mailto:help@arcturusdc.com">help@arcturusdc.com</a> and we'll respond within one month.</p>
+    <p>If you're unhappy with how we've handled your data, please tell us so we can put it right. You can also complain to the UK's Information Commissioner's Office at <a href="https://ico.org.uk">ico.org.uk</a>, or to your local data protection authority if you're in the EU.</p>
 
-    <h2>8. Changes to this policy</h2>
-    <p>If we make material changes to how Dialled handles your data, we will notify you in-app and update this policy. The date at the top of this page will always reflect the most recent revision.</p>
+    <h2>9. Changes to this policy</h2>
+    <p>If we make material changes, we'll tell you in the app or by email, and update this page. The date at the top shows the latest revision.</p>
 
-    <h2>9. Contact us</h2>
+    <h2>10. Contact us</h2>
     <div class="contact-box">
       <p><strong>Email:</strong> <a href="mailto:help@arcturusdc.com">help@arcturusdc.com</a></p>
       <p><strong>Web:</strong> <a href="/apps/dialled-mtb/privacy-policy">arcturusdc.com/apps/dialled-mtb/privacy-policy</a></p>
@@ -303,7 +326,7 @@
   </div>
 
   <footer>
-    <p>&copy; 2026 Arcturus Digital Consulting &nbsp;&middot;&nbsp;
+    <p>&copy; 2026 Arcturus Digital Consulting Ltd &nbsp;&middot;&nbsp;
       <a href="/apps/dialled-mtb/privacy-policy">Privacy</a> &nbsp;&middot;&nbsp;
       <a href="/apps/dialled-mtb/terms-of-use">Terms</a>
     </p>
