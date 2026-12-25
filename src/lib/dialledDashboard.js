@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { BetaAnalyticsDataClient } from '@google-analytics/data';
 
 import { getDialledMtbAdmin } from '@/lib/dialledMtbAdmin';
 
 const SNAPSHOT_COLLECTION = 'dashboardSnapshots';
 const ASK_SNAPSHOT_DOC = 'latestForAsk';
-const SNAPSHOT_SCHEMA_VERSION = 2;
+const SNAPSHOT_SCHEMA_VERSION = 3;
 const GA4_LAUNCH_DATE = '2026-05-01';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -114,12 +115,12 @@ function buildMaintenanceEngagementFunnel(ga4) {
 }
 
 export const METRIC_DEFINITIONS = `
-- registeredUsers: count of user profile documents.
+- registeredUsers: count of user profile documents. Schema 3 removes known internal and reviewed test profiles and their records from rider metrics. GA4 remains aggregate and can include test traffic. Profile lookup and create failures are attempts, not unique sign-ups.
 - premiumUsers: users whose RevenueCat-mirrored subscription.isPremium is true right now (churned users count as free).
 - bikeProfiles: bikes not archived; bikeProfilesArchived counted separately.
 - Funnel stages (distinct users, not sequential-gated): registered; bikeCreated = owns >=1 bike (incl. archived); setupComplete = >=1 bike with numeric recommended front pressure (same baseline rule as the app checklist); stravaConnected = Strava OAuth connection exists; premium; rideLogged = >=1 ride document; maintenance = >=1 logged service event (a completed/recorded service, not an auto-generated schedule task).
 - aiConversations: AI advisor/insight exchanges (aiInsights docs + advisor chat history docs).
-- Schema 2 lastActiveAt is a recorded-action proxy using manual ride creation, bike creation, latest saved setup, recorded service entries and AI. Imported rides and generic updatedAt never prove a visit. Earlier snapshots included imported rides. No timestamp is not evidence of inactivity.
+- Schema 2 and later lastActiveAt is a recorded-action proxy using manual ride creation, bike creation, latest saved setup, recorded service entries and AI. Imported rides and generic updatedAt never prove a visit. Earlier snapshots included imported rides. No timestamp is not evidence of inactivity.
 - active7d / active30d count accounts with these timestamps in the rolling window. events30d counts the available timestamps, not full edit history. GA4 retention is separate and consent-dependent.
 - daysToFirstBike: whole days between user signup and their earliest bike creation.
 - ga4 section: aggregate Google Analytics data (sessions, active users, event counts). It cannot be split by free vs premium.
@@ -247,7 +248,7 @@ function normalizeRideSource(source) {
 }
 
 function mapDocs(snapshot) {
-  return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  return snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
 }
 
 async function fetchFirestoreSource(db) {
@@ -290,9 +291,9 @@ async function fetchFirestoreSource(db) {
     feedback: mapDocs(feedback),
     userFeatureFlags: mapDocs(userFeatureFlags),
     advisorHistory: advisorHistorySnap.docs.map((doc) => ({
+      ...doc.data(),
       id: doc.id,
       ownerUid: doc.ref.parent.parent?.id || null,
-      ...doc.data(),
     })),
   };
 }
@@ -308,11 +309,69 @@ function groupByOwner(items, ownerKey = 'ownerUid') {
   return map;
 }
 
-export function buildSnapshot(raw, { generatedAt = new Date().toISOString(), trigger = 'manual', actorEmail = null, ga4 = null, history = [] } = {}) {
+// D-SITE-119. These are exact SHA-256 fingerprints of the eight accounts reviewed
+// on 25 Dec and the sparse QA profile. Never infer review status from Gmail syntax,
+// provider, subscription, missing data, or timing. Keep these out of client bundles.
+const reviewedTestIds = new Set([
+  '2d04ce1c9382df8f31c5d5188d32ea961a2d5194cb82f40c70f51e97e8f366c8',
+  '97930641edce2037e625a09f905cf37fe658e45cc8e3e27faee432b5ead19bd0',
+  '54d90ec8fd2333973a8230c8eec362d9e6475bd13e736568774ebe51db099d7b',
+  '30a16b4807f392536c2df903fe718c804ef6581bc5bb0b34dfa5f23e50714b95',
+  'd3bf5c1104dd2c292f0e59df006061d72809a7f775f2168a0b3593ba5056e17e',
+  '969fea4e3ac3b109c84cf720f2f055bb5934fce0366861051acd01bd726ff72e',
+  'd45481c8dbc9fccc4653364a4bf0c00d740cb7bde10c9fdb8d0f29ed25f1c50e',
+  'b3b5e89a748bd27200011e2bbfe839174e2f17645fb92a4ec31e425920c6b4e6',
+  '1f48c06124bca68d7cade9fe6fba762237a6f24da6fd5c261b1395bca4600533',
+]);
+
+function reviewedId(uid) {
+  return typeof uid === 'string' && reviewedTestIds.has(createHash('sha256').update(uid).digest('hex'));
+}
+
+export function isDashboardTestAccount(uid, profile) {
+  if (profile.internalType === 'founder' || profile.internalType === 'device_test' || reviewedId(uid)) return true;
+  const email = typeof profile.email === 'string' ? profile.email.trim().toLowerCase() : '';
+  const [alias] = email.split(/[+@]/);
+  return email.endsWith('@cloudtestlabaccounts.com') || email.includes('repinfaust') ||
+    alias === 'arcturustester1' || alias === 'wodexists';
+}
+
+// Recount each stored day's actual plan mix. Never apply today's plan to an older day.
+function planHistory(history, excluded) {
+  const known = new Map();
+  return history.flatMap(({ date, users, registeredUsers }) => {
+    if (!Array.isArray(users) || (registeredUsers != null && users.length !== registeredUsers) ||
+        users.some(row => !row.uid || typeof row.isPremium !== 'boolean')) return [];
+    const riders = users.filter(({ uid }) => {
+      if (!known.has(uid)) known.set(uid, excluded.has(uid) || reviewedId(uid));
+      return !known.get(uid);
+    });
+    const premiumUsers = riders.filter(row => row.isPremium).length;
+    return [{ date, registeredUsers: riders.length, premiumUsers, freeUsers: riders.length - premiumUsers }];
+  });
+}
+
+export function buildSnapshot(source, { generatedAt = new Date().toISOString(), trigger = 'manual', actorEmail = null, ga4 = null, history = [] } = {}) {
   const now = new Date(generatedAt).getTime();
   const cutoff7d = new Date(now - 7 * DAY_MS).toISOString();
   const cutoff30d = new Date(now - 30 * DAY_MS).toISOString();
 
+  const excluded = new Set(source.users.filter(user => isDashboardTestAccount(user.id, user)).map(user => user.id));
+  const users = source.users.filter(user => !excluded.has(user.id));
+  const riderIds = new Set(users.map(user => user.id));
+  const owned = item => riderIds.has(item.ownerUid);
+  const raw = {
+    users,
+    bikes: source.bikes.filter(owned),
+    rides: source.rides.filter(owned),
+    maintenanceEntries: source.maintenanceEntries.filter(owned),
+    maintenanceTasks: source.maintenanceTasks.filter(owned),
+    aiInsights: source.aiInsights.filter(owned),
+    advisorHistory: source.advisorHistory.filter(owned),
+    feedback: source.feedback.filter(item => riderIds.has(item.uid || item.ownerUid)),
+    stravaConnections: source.stravaConnections.filter(item => riderIds.has(item.id)),
+    userFeatureFlags: source.userFeatureFlags.filter(item => riderIds.has(item.id)),
+  };
   const bikesByOwner = groupByOwner(raw.bikes);
   const ridesByOwner = groupByOwner(raw.rides);
   const maintenanceByOwner = groupByOwner(raw.maintenanceEntries);
@@ -623,7 +682,7 @@ export function buildSnapshot(raw, { generatedAt = new Date().toISOString(), tri
   // Premium/free history can only come from stored daily snapshots — Firestore
   // does not record when a user became premium, so no backfill is possible.
   const premiumVsFree = [
-    ...history.filter((point) => point.date !== dayKey),
+    ...planHistory(history.filter((point) => point.date !== dayKey), excluded),
     {
       date: dayKey,
       registeredUsers: totals.registeredUsers,
@@ -634,6 +693,7 @@ export function buildSnapshot(raw, { generatedAt = new Date().toISOString(), tri
 
   return {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    excludedProfiles: excluded.size,
     generatedAt,
     trigger,
     actorEmail,
@@ -855,18 +915,13 @@ async function fetchGa4Metrics() {
 async function fetchSnapshotHistory(db) {
   const snap = await db
     .collection(SNAPSHOT_COLLECTION)
-    .select('totals.registeredUsers', 'totals.premiumUsers', 'totals.freeUsers')
+    .select('totals.registeredUsers', 'users')
     .get();
   return snap.docs
     .filter((doc) => /^\d{4}-\d{2}-\d{2}$/.test(doc.id))
     .map((doc) => {
-      const totals = doc.data().totals || {};
-      return {
-        date: doc.id,
-        registeredUsers: totals.registeredUsers ?? null,
-        premiumUsers: totals.premiumUsers ?? null,
-        freeUsers: totals.freeUsers ?? null,
-      };
+      const { totals, users } = doc.data();
+      return { date: doc.id, registeredUsers: totals?.registeredUsers, users };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 }

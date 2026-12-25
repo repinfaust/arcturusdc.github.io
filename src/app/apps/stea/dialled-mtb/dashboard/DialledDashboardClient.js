@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 
+import { dashboardPath, dashboardTab } from '@/lib/dialledDashboardRoute';
 import TenantSwitcher from '@/components/TenantSwitcher';
 import { useTenant } from '@/contexts/TenantContext';
 import { auth, firebaseInitError } from '@/lib/firebase';
@@ -1322,7 +1323,7 @@ export default function DialledDashboardClient() {
 
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab === 'engagement' || tab === 'riders') setActiveTab(tab);
+    setActiveTab(dashboardTab(tab));
   }, []);
 
   useEffect(() => {
@@ -1338,7 +1339,10 @@ export default function DialledDashboardClient() {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
-      if (!nextUser) router.replace('/apps/stea?next=/apps/stea/dialled-mtb/dashboard');
+      if (!nextUser) {
+        const tab = new URLSearchParams(window.location.search).get('tab');
+        router.replace('/apps/stea?next=' + encodeURIComponent(dashboardPath(tab)));
+      }
     });
     return unsubscribe;
   }, [router]);
@@ -1450,7 +1454,7 @@ export default function DialledDashboardClient() {
   function switchTab(tab) {
     setActiveTab(tab);
     const url = new URL(window.location.href);
-    if (tab === 'engagement' || tab === 'riders') url.searchParams.set('tab', tab);
+    if (dashboardTab(tab) !== 'exec') url.searchParams.set('tab', tab);
     else url.searchParams.delete('tab');
     window.history.replaceState(null, '', url.toString());
   }
@@ -1507,7 +1511,9 @@ export default function DialledDashboardClient() {
             </div>
             <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Rider analytics</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#8A939D]">
-              Lifetime platform health plus the free-rider engagement picture. Data refreshes automatically every 24 hours.
+              {snapshot?.schemaVersion >= 3
+                ? `Rider figures exclude ${snapshot.excludedProfiles} internal and test profiles, including probable Play reviewers. GA4 totals may include test activity.`
+                : 'Refresh to exclude known test profiles from rider figures.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -1807,6 +1813,21 @@ export default function DialledDashboardClient() {
                           </dl>
                         </div>
                       );
+                    })}
+                  </div>
+                </SectionCard>
+
+                <SectionCard
+                  eyebrow="Sign-in diagnostics · GA4"
+                  title="Profile failures"
+                  subtitle="Attempts in the last 30 complete days, including returning sessions. Only consenting devices with reporting enabled can appear. Test activity may be included."
+                >
+                  <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/10 bg-white/10">
+                    {['profile_lookup_failed', 'profile_create_failed'].map((name, index) => {
+                      const event = ga4Ready && ga4.eventCounts?.find(row => row.eventName === name);
+                      return <StatTile key={name} label={index ? 'Create failed' : 'Lookup failed'}
+                        value={event ? numberFormat.format(event.last30d) : '—'}
+                        hint={!ga4Ready ? 'GA4 unavailable' : event ? 'Reported attempts' : 'No reports yet'} />;
                     })}
                   </div>
                 </SectionCard>

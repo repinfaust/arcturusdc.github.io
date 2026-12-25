@@ -79,3 +79,46 @@ test('protectedRoutes.js stays edge-safe: no Node-only imports', () => {
   const src = read('src/lib/protectedRoutes.js') + read('src/lib/orbit/owner.js');
   assert.doesNotMatch(src, /from ['"](crypto|fs|path|child_process|firebase-admin)['"]|@\/lib\/firebaseAdmin/);
 });
+
+test('Dialled preserves only the dashboard and its recognised tab when renewing a session', () => {
+  const rule = PROTECTED_ROUTES.find(r => r.base === '/apps/stea/dialled-mtb');
+  const next = path => new URL(gateDecision(OUT, rule, path).redirect, 'https://example.test').searchParams.get('next');
+  const dashboard = rule.base + '/dashboard';
+  assert.equal(next(dashboard), dashboard);
+  for (const tab of ['riders','engagement','journeys']) {
+    assert.equal(next(dashboard + '?tab=' + tab + '&other=ignored'), dashboard + '?tab=' + tab);
+  }
+  assert.equal(next(dashboard + '?tab=invalid'), dashboard);
+  assert.equal(next('https://example.test/dashboard'), rule.base);
+  assert.equal(next(dashboard + '/other'), rule.base);
+  assert.deepEqual(gateDecision(OTHER, rule, dashboard), {allow:true});
+});
+
+test('Dialled middleware sends the same destination to sign-in and the cookie verification gate', async () => {
+  const {NextRequest} = await import('next/server.js');
+  const {createRequire} = await import('node:module');
+  const ts = createRequire(import.meta.url)('typescript');
+  const routes = await import('../../src/lib/dialledDashboardRoute.js');
+  const protectedRoutes = await import('../../src/lib/protectedRoutes.js');
+  const server = await import('next/server.js');
+  const api = {};
+  const source = ts.transpileModule(read('src/middleware.js'), {compilerOptions:{
+    module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022,
+  }}).outputText;
+  new Function('exports','require',source)(api, key => ({
+    'next/server':server, './lib/protectedRoutes':protectedRoutes, './lib/dialledDashboardRoute':routes,
+  })[key]);
+  const path = routes.DASHBOARD_PATH + '?tab=riders';
+  for (const url of [path, path.slice(5)]) {
+    const req = new NextRequest('https://example.test' + url + '&_rsc=ignored', {
+      headers: { [routes.DASHBOARD_HEADER]: 'https://example.test' },
+    });
+    const redirect = api.middleware(req);
+    assert.equal(redirect.status,307);
+    assert.equal(new URL(redirect.headers.get('location')).searchParams.get('next'),path);
+    req.cookies.set('__session','pending-verification');
+    const response = api.middleware(req);
+    assert.equal(response.headers.get('x-middleware-request-' + routes.DASHBOARD_HEADER),path);
+    assert.ok(response.headers.get('Content-Security-Policy'));
+  }
+});

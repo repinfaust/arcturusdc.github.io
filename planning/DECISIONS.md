@@ -3391,3 +3391,11 @@ by David on 2026-12-23. It adds the legal basis for each use, withdrawing consen
 - **Source text:** `docs/privacy-policy-3.7.0.md` in the Dialled repo. Change both together.
 - **When app 3.7.0 is live:** add that new Strava connections have ended.
 - **When the old Strava rows are erased from BigQuery:** say the support summary holds nothing from Strava.
+
+## 2026-12-25 — Dialled rider counts and dashboard return path (D-SITE-119)
+
+- David approved excluding test traffic, observing profile failures and fixing the dashboard reload. Schema 3 filters the rider population before computing totals, lists, cohorts, Ask and linked activity. Apply Dialled D-189 founder/device flags, the named QA aliases, Test Lab domain and nine exact server-side SHA-256 UID fingerprints. One sparse QA account and eight individually reviewed probable Play accounts (seven currently without profiles). No blanket Gmail pattern, network rule or entitlement test. No changes to accounts or to other reports. Direct sync error polling uses the same exclusion.
+- Historical plan counts use each stored day's own UID and plan records with the exclusions applied. Skip incomplete days, never infer earlier plans or edit old documents. The 25 December read-only check retained 168 days. 209 profiles became 195, including 9 registrations on 19–24 December.
+- GA4 is still aggregate, consent-dependent and may include tests. Show separate lookup and create failure event counts for the last 30 complete days. A missing series stays unknown. No identifiers sent to analytics.
+- Confirmed a production 307 to the parent when the session is absent. D-SITE-064 middleware and layout used the parent gate as the destination on missing and expired sessions. Preserve only the dashboard route and recognised tab, overriding inbound route hints. Keep session verification, workspace checks and D-SITE-087 sanitisation intact.
+- Verification before deployment: 41 dashboard, gate and handoff tests passed, Next production build and leak test passed. Refresh the snapshot after deployment.

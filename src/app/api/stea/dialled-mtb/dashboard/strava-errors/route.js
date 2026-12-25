@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { isDashboardTestAccount } from '@/lib/dialledDashboard';
 import { getDialledMtbAdmin } from '@/lib/dialledMtbAdmin';
 import { verifySteaWorkspaceAccess } from '@/lib/steaAccessServer';
 
@@ -37,7 +38,7 @@ export async function GET(request) {
   try {
     const { db } = getDialledMtbAdmin();
     const snap = await db.collection('users').where('lastStravaSyncStatus', '==', 'error').get();
-    const users = snap.docs.map((doc) => {
+    const users = snap.docs.filter(doc => !isDashboardTestAccount(doc.id, doc.data())).map((doc) => {
       const data = doc.data();
       return {
         uid: doc.id,

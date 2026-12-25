@@ -10,6 +10,7 @@
  * owner, answered with a 404 so the route doesn't confirm it exists.
  */
 
+import { DASHBOARD_PATH, dashboardPath } from './dialledDashboardRoute.js';
 import { isOrbitOwner } from './orbit/owner.js';
 
 export const SIGN_IN_PATH = '/apps/stea';
@@ -33,9 +34,16 @@ export const PROTECTED_ROUTES = [
   { base: '/apps/stea/wc26' },
 ];
 
-export function gateDecision(session, rule) {
+export function gateDecision(session, rule, requestedPath) {
   if (rule.owner) return isOrbitOwner(session) ? { allow: true } : { notFound: true };
-  if (!session?.authenticated) return { redirect: `${SIGN_IN_PATH}?next=${encodeURIComponent(rule.base)}` };
+  if (!session?.authenticated) {
+    let next = rule.base;
+    if (rule.base === '/apps/stea/dialled-mtb' && typeof requestedPath === 'string') {
+      const [path, query] = requestedPath.split('?');
+      if (path === DASHBOARD_PATH) next = dashboardPath(new URLSearchParams(query).get('tab'));
+    }
+    return { redirect: `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}` };
+  }
   if (rule.email) {
     const email = typeof session.user?.email === 'string' ? session.user.email.trim().toLowerCase() : '';
     if (email !== rule.email || session.user.emailVerified !== true) {

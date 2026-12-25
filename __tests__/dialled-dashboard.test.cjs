@@ -8,7 +8,7 @@ const api = {};
 // Only pure exports and injected GA clients run here. Never load production credentials.
 new Function('exports', 'require', ts.transpileModule(source, {compilerOptions:{
   module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022
-}}).outputText)(api, () => ({}));
+}}).outputText)(api, name => name === 'node:crypto' ? require(name) : {});
 const generatedAt='2026-12-17T12:00:00.000Z', recent='2026-12-16T00:00:00.000Z', old='2026-06-01T00:00:00.000Z';
 function fixture(data={},ga4=null){
   return api.buildSnapshot({users:[{id:'u',createdAt:old}],bikes:[],rides:[],maintenanceTasks:[],
@@ -69,4 +69,34 @@ test('ask copy leaves out Strava and anything worked out from it',()=>{
  assert.deepEqual(s.ga4.eventCounts.map(e=>e.eventName),['bike_created']);
  assert.equal(JSON.stringify(ga4),before);
  assert.doesNotMatch(api.ASK_METRIC_DEFINITIONS,/strava/i);
+});
+
+test('rider and Ask snapshots exclude reviewed accounts and their activity, keeping comped riders', () => {
+  const users = [
+    {id:'owner',internalType:'founder'}, {id:'device',internalType:'device_test'},
+    {id:'lab',email:'one@cloudtestlabaccounts.com'}, {id:'alias',email:'RepinFaust+ios@example.org'},
+    {id:'test',email:'arcturustester1@example.org'}, {id:'other',email:'WodExists@example.org'},
+    {id:'real',internalType:'friendly',email:'rider.12345@gmail.com',subscription:{store:'promotional',isPremium:true}},
+    {id:'sparse'}, {id:'more', email:'arcturustester10@example.org'},
+  ].map(user => ({createdAt:old,...user}));
+  const owned = users.map(({id})=>({ownerUid:id,createdAt:recent}));
+  const raw={users,bikes:owned,rides:owned,maintenanceEntries:owned,maintenanceTasks:owned,aiInsights:owned,
+    advisorHistory:owned,feedback:users.map(({id})=>({uid:id})),stravaConnections:[],userFeatureFlags:[]};
+  const ga4={eventCounts:[{eventName:'profile_create_failed',last30d:4,lifetime:4}]};
+  const history=[{date:'2026-12-15',users:[{uid:'owner',isPremium:true},{uid:'real',isPremium:false}]}];
+  for(const build of [api.buildSnapshot,api.buildAskSnapshot]){
+    const snap=build(raw,{generatedAt,ga4,history});
+    assert.deepEqual(snap.users.map(row=>row.uid).sort(),['more','real','sparse']);
+    assert.equal(snap.excludedProfiles,6);
+    assert.equal(snap.totals.premiumUsers,1);
+    assert.equal(snap.totals.totalRides,3);
+    assert.equal(snap.totals.bikeProfiles,3);
+    assert.equal(snap.totals.feedbackCount,3);
+    assert.equal(snap.totals.aiConversations,6);
+    assert.equal(snap.funnel[0].count,3);
+    assert.deepEqual(snap.trends.premiumVsFree[0],{date:'2026-12-15',registeredUsers:1,premiumUsers:0,freeUsers:1});
+    assert.equal(snap.ga4.eventCounts[0].last30d,4);
+    assert.doesNotMatch(JSON.stringify(snap),/example\.org|gmail\.com|cloudtestlabaccounts/);
+  }
+  assert.equal(raw.users.length,9);
 });

@@ -3,7 +3,8 @@
  * unlike in middleware. The session cookie is checked with revocation, as the old middleware did.
  */
 
-import { cookies } from 'next/headers';
+import { DASHBOARD_HEADER } from '@/lib/dialledDashboardRoute';
+import { cookies, headers } from 'next/headers';
 import { redirect, notFound } from 'next/navigation';
 import { getFirebaseAdmin } from '@/lib/firebaseAdmin';
 import { sessionFromCookie } from '@/lib/orbit/serverSession';
@@ -19,7 +20,7 @@ export async function enforceGate(base) {
     auth = null; // no admin credentials: treated as signed out, so the gate fails closed
   }
   const session = await sessionFromCookie(cookies().get('__session')?.value, auth);
-  const d = gateDecision(session, rule);
+  const d = gateDecision(session, rule, headers().get(DASHBOARD_HEADER));
   if (d.notFound) notFound();
   if (d.redirect) redirect(d.redirect);
 }
