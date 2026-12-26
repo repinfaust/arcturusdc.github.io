@@ -12,6 +12,7 @@
  */
 
 import { linkEventV2 } from './chainV2.js';
+import { agenciesInCase, isConfirmedClosure } from './caseClosure.js';
 
 export const EVIDENCE_COLLECTIONS = {
   EVENTS: 'orbit_evidence_events',
@@ -36,7 +37,15 @@ export async function appendEvidenceEvent(db, { orgId, payload, signingSecret, s
     if (expectHead !== undefined && !sameHead(expectHead, head)) {
       throw new Error('head has moved since it was read; nothing written');
     }
-    const event = linkEventV2(payload, head, signingSecret, signingKeyId);
+    // Read inside the transaction, so an outcome can't change between the check and the write.
+    let chains;
+    if (isConfirmedClosure(payload)) {
+      const read = async (id) => (await tx.get(db.collection(EVIDENCE_COLLECTIONS.EVENTS).where('orgId', '==', id)))
+        .docs.map((d) => d.data()).sort((a, b) => a.blockIndex - b.blockIndex);
+      chains = { [orgId]: await read(orgId) };
+      for (const id of agenciesInCase(payload, chains[orgId])) chains[id] = await read(id);
+    }
+    const event = linkEventV2(payload, head, signingSecret, signingKeyId, { chains });
     const eventRef = db.collection(EVIDENCE_COLLECTIONS.EVENTS).doc(blockDocId(orgId, event.blockIndex));
     tx.create(eventRef, { ...event, recordedAt: serverTimestamp() });
     tx.set(headRef, { orgId, blockIndex: event.blockIndex, eventHash: event.eventHash, updatedAt: serverTimestamp() });

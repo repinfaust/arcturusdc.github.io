@@ -19,6 +19,7 @@
 
 import crypto from 'crypto';
 import { validateEvidenceEvent } from './eventTypes.js';
+import { confirmedClosureErrors, isConfirmedClosure } from './caseClosure.js';
 import { canonicalV2, pick, NOT_HASHED, GENESIS_HASH, BOOKKEEPING } from './canonical.js';
 
 export const CHAIN_VERSION = 2;
@@ -53,11 +54,17 @@ export function verifySignatureV2(event, signingSecret) {
 /**
  * Turn a validated payload into the next block after `head` ({ blockIndex, eventHash } or null
  * for an empty chain). Pure: storing it and moving the head is the caller's job, in one
- * transaction (evidenceStore.js).
+ * transaction (evidenceStore.js). Closing a case as resolved-confirmed also needs `chains`, every
+ * involved organisation's records, and is refused without them (D-SITE-130).
  */
-export function linkEventV2(payload, head, signingSecret, signingKeyId) {
+export function linkEventV2(payload, head, signingSecret, signingKeyId, { chains } = {}) {
   const v = validateEvidenceEvent(payload);
   if (!v.valid) throw new Error(`invalid evidence event: ${v.errors.join('; ')}`);
+  if (isConfirmedClosure(payload)) {
+    if (!chains) throw new Error("closing as resolved-confirmed needs the case's chains");
+    const errors = confirmedClosureErrors(payload, chains);
+    if (errors.length) throw new Error(`can't close as resolved-confirmed: ${errors.join('; ')}`);
+  }
   const event = {
     ...payload,
     signingKeyId,
