@@ -1,4 +1,4 @@
-Orbit proof pack: credit file correction, scenario "Batch receipt only" (receipt)
+Orbit proof pack: credit file correction, scenario "Receipt only" (receipt)
 Fictional data only. Every organisation, reference and date is invented.
 
 REQUIREMENTS

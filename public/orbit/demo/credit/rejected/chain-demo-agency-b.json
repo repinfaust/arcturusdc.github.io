@@ -11,8 +11,8 @@
     "signingKeyId": "demo-hmac-discarded",
     "previousEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
     "blockIndex": 1,
-    "signature": "9004c9315fdcfe031a7af93905ca8c16aa3aa340531f8ef5aa8b53b6cf538d13",
-    "eventHash": "fd86cc8937b493f415d2cde5d9740ae0b77b7fcfb9bd82e411209e22ea72fd58"
+    "signature": "53e8612fca36d0aec9ac55b699e4cf9cbb0b423c161fd0be878528affcc7c336",
+    "eventHash": "bace9a6ce90e31289f6539a37a7eb5f47dd79e8af3a4d953828aa6c12842024c"
   },
   {
     "eventType": "AGENCY_RECEIPT",
@@ -21,14 +21,14 @@
     "occurredAt": "2026-11-06",
     "chainVersion": 2,
     "agencyId": "demo-agency-b",
-    "batchRef": "B42",
+    "amendmentRef": "M42",
     "recordRef": "B62",
-    "scope": "batch",
+    "scope": "amendment-request",
     "signingKeyId": "demo-hmac-discarded",
-    "previousEventHash": "fd86cc8937b493f415d2cde5d9740ae0b77b7fcfb9bd82e411209e22ea72fd58",
+    "previousEventHash": "bace9a6ce90e31289f6539a37a7eb5f47dd79e8af3a4d953828aa6c12842024c",
     "blockIndex": 2,
-    "signature": "56adb6f37fa3320d9d2a48cdcaaecb9685c130efcd559a81e284c526beeb76c2",
-    "eventHash": "3e82fd5893e3cd97d9c9f898150c0fb9bbc890689879690e745e17ea6087784b"
+    "signature": "78e6d94b30b559e2bf142fceacc30a4000dc64b37a4875167c81c72e8e4e1835",
+    "eventHash": "82bd246c2146989a4ef460c59816ff35750cb393402159ac23571aa1665a7418"
   },
   {
     "eventType": "AGENCY_OUTCOME",
@@ -37,15 +37,15 @@
     "occurredAt": "2026-11-07",
     "chainVersion": 2,
     "agencyId": "demo-agency-b",
-    "batchRef": "B42",
+    "amendmentRef": "M42",
     "recordRef": "B72",
     "itemRef": "C17",
     "outcome": "rejected",
     "reasonCode": "reference-mismatch",
     "signingKeyId": "demo-hmac-discarded",
-    "previousEventHash": "3e82fd5893e3cd97d9c9f898150c0fb9bbc890689879690e745e17ea6087784b",
+    "previousEventHash": "82bd246c2146989a4ef460c59816ff35750cb393402159ac23571aa1665a7418",
     "blockIndex": 3,
-    "signature": "90cd315f69c4d07ba758300389b6d4c9e7501d0dce7e0a118716ef72ba7f035b",
-    "eventHash": "22d92d33162ecd94da025f58adec06b557756d94544e57590938ff238dfb43a6"
+    "signature": "dfddc4bb83968d9d99aade48b2499d37bd953b554139fb80737bbf4c69babb73",
+    "eventHash": "683cf11e2a94fdbb2d68b2d5f9b45f6e010b2d39ecc3aea3dabb794abdc2283f"
   }
 ]

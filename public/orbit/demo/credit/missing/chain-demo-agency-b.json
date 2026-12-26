@@ -11,7 +11,7 @@
     "signingKeyId": "demo-hmac-discarded",
     "previousEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
     "blockIndex": 1,
-    "signature": "132aaa9c4b72c1cc7ed704d8d30855ac0e3de801404ae98f94d09104a5c94b3c",
-    "eventHash": "1e8f71303c12f4eda74b55cb3dd706d04c18a3fc434ac76ed7d438ee5a6a356f"
+    "signature": "00d0b3dcc4454377fed5b0bf48060f1d952aa15ac08e44f3461589dca0487f67",
+    "eventHash": "c7f76db18cb435486775ddd4500be0f0c2e56c7fee619e5dec9abdd90fa1d924"
   }
 ]

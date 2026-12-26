@@ -11,8 +11,8 @@
     "signingKeyId": "demo-hmac-discarded",
     "previousEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
     "blockIndex": 1,
-    "signature": "ece7cd2fcf290a1ef5c69653b924c66ab03a6d58e65e127aa96fab82dcfd9e80",
-    "eventHash": "9be6d17add895b29f6b3d9e32a03bbc6e75c3f0f45d97b873c3dc9d501aac967"
+    "signature": "8680f1896c20042821d5cfdbd47c1cd242f405dfa913995875d42a2d378ee1ab",
+    "eventHash": "e3479f7cca062f64e279b492e34c5c30a41ad852fd7c40142f33e52063d7b0c1"
   },
   {
     "eventType": "CORRECTION_APPROVED",
@@ -25,10 +25,10 @@
     "reviewerRole": "complaints-handler",
     "recordRef": "N12",
     "signingKeyId": "demo-hmac-discarded",
-    "previousEventHash": "9be6d17add895b29f6b3d9e32a03bbc6e75c3f0f45d97b873c3dc9d501aac967",
+    "previousEventHash": "e3479f7cca062f64e279b492e34c5c30a41ad852fd7c40142f33e52063d7b0c1",
     "blockIndex": 2,
-    "signature": "4645133f5f516b9ad51809929429a08402375c8d18366c4e0fef097b38dc17a4",
-    "eventHash": "6188e2ce42acaee47f96aa13d59c75ff709b2a0c73711233f91c4a401b449f72"
+    "signature": "44bce936b05eb46f94939b26314584c628b0a47b78bd74aea4df6861a51fd0e5",
+    "eventHash": "c09789c1e7a473cb224fa6a17f87d5b90253d458961b2e451c71b19c5d090c59"
   },
   {
     "eventType": "CORRECTION_SUBMITTED",
@@ -38,14 +38,14 @@
     "chainVersion": 2,
     "caseRef": "CF-017",
     "itemRef": "C17",
-    "batchRef": "B42",
+    "amendmentRef": "M42",
     "agencyId": "demo-agency-a",
-    "recordRef": "B42",
+    "recordRef": "M42",
     "signingKeyId": "demo-hmac-discarded",
-    "previousEventHash": "6188e2ce42acaee47f96aa13d59c75ff709b2a0c73711233f91c4a401b449f72",
+    "previousEventHash": "c09789c1e7a473cb224fa6a17f87d5b90253d458961b2e451c71b19c5d090c59",
     "blockIndex": 3,
-    "signature": "cb2bd5c2681e8efb3f3d26f094dadc00d41491cb45f8f4cae01c2b903a4129e5",
-    "eventHash": "dbe96a2e0671f99d4a0ab265075b5d37398f8309ce229571eac2f07b9241324d"
+    "signature": "766a655fd62fc29963e0b4fff3de34851a7b217951bd330064b93719fb61bcab",
+    "eventHash": "df4159ce951e61f170a08ebd799a10f61ca47643bf497c6ab4f702acda556b2e"
   },
   {
     "eventType": "CORRECTION_SUBMITTED",
@@ -55,14 +55,14 @@
     "chainVersion": 2,
     "caseRef": "CF-017",
     "itemRef": "C17",
-    "batchRef": "B42",
+    "amendmentRef": "M42",
     "agencyId": "demo-agency-b",
-    "recordRef": "B42",
+    "recordRef": "M42",
     "signingKeyId": "demo-hmac-discarded",
-    "previousEventHash": "dbe96a2e0671f99d4a0ab265075b5d37398f8309ce229571eac2f07b9241324d",
+    "previousEventHash": "df4159ce951e61f170a08ebd799a10f61ca47643bf497c6ab4f702acda556b2e",
     "blockIndex": 4,
-    "signature": "36929d49406340d4d638dc18d97914aac387ee5741e7bf9ff86f1bfc88ddb818",
-    "eventHash": "1b39d4c827b547b8b4aac61adb430611a207b77bb99f9b07acfe5ff896cd85f7"
+    "signature": "25ac2ec857f037de888dd59e1e865ef2591d65558e1ae3db0902083422f93659",
+    "eventHash": "3b7c171109e854543137598d9425c955edff0cfe53c144c617b046570c3b7841"
   },
   {
     "eventType": "LENDER_RESPONDED",
@@ -75,9 +75,9 @@
     "agencyId": "demo-agency-b",
     "responseCode": "amended",
     "signingKeyId": "demo-hmac-discarded",
-    "previousEventHash": "1b39d4c827b547b8b4aac61adb430611a207b77bb99f9b07acfe5ff896cd85f7",
+    "previousEventHash": "3b7c171109e854543137598d9425c955edff0cfe53c144c617b046570c3b7841",
     "blockIndex": 5,
-    "signature": "fc9f66f5bbe29b6f8704008a152efa43bf982b6bd049c8b2b6c0f965bb11de69",
-    "eventHash": "7ee89587d8960cd520a4c41f10fc935f4d85d4d28d8952ff6293c208c95588f4"
+    "signature": "2c6aeb7310a6c752d8aeea7bd28e7ee182b20817c53f38c0eb9ee142b715890b",
+    "eventHash": "d4c9604da51c7c8655a1ebd7d8869958ca1238f564014d0d24a4587aa0a93f65"
   }
 ]
