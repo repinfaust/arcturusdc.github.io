@@ -63,6 +63,8 @@ const BANNED = [
   /complete Annex IV/i,
   /Annex IV compliance/i, // Orbit drafts documentation; it does not deliver compliance
   /orbit\.log_\w+\(/, // no Orbit logging API exists (D-SITE-055)
+  // D-SITE-120: nothing proves an organisation made a record until org-held signatures exist (WS3)
+  /who declared what/i,
 ];
 
 for (const page of [...PAGES, README]) {

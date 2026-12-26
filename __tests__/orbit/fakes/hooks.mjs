@@ -1,3 +1,7 @@
+// Also compiles the public Orbit page's JSX, so tests can render it; a CSS module's class is its own name.
+import { readFile } from 'node:fs/promises';
+import ts from 'typescript';
+
 const FAKES = new URL('./', import.meta.url);
 const SRC = new URL('../../../src/', import.meta.url);
 const SWAP = {
@@ -20,4 +24,18 @@ export async function resolve(specifier, context, next) {
     if (/\.[mc]?js$/.test(specifier)) throw e;
     return next(specifier + '.js', context);
   }
+}
+
+const ORBIT_PAGE = new URL('app/apps/stea/orbit/', SRC).href;
+export async function load(url, context, next) {
+  if (url.endsWith('.module.css')) {
+    return { format: 'module', shortCircuit: true, source: "export default new Proxy({}, { get: (_, k) => (typeof k === 'string' ? k : undefined) });" };
+  }
+  if (url.startsWith(ORBIT_PAGE) && url.endsWith('.js')) {
+    const { outputText } = ts.transpileModule(await readFile(new URL(url), 'utf8'), {
+      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    });
+    return { format: 'module', shortCircuit: true, source: outputText };
+  }
+  return next(url, context);
 }

@@ -3399,3 +3399,27 @@ by David on 2026-12-23. It adds the legal basis for each use, withdrawing consen
 - GA4 is still aggregate, consent-dependent and may include tests. Show separate lookup and create failure event counts for the last 30 complete days. A missing series stays unknown. No identifiers sent to analytics.
 - Confirmed a production 307 to the parent when the session is absent. D-SITE-064 middleware and layout used the parent gate as the destination on missing and expired sessions. Preserve only the dashboard route and recognised tab, overriding inbound route hints. Keep session verification, workspace checks and D-SITE-087 sanitisation intact.
 - Verification before deployment: 41 dashboard, gate and handoff tests passed, Next production build and leak test passed. Refresh the snapshot after deployment.
+
+## 2026-12-26 — Orbit: the check section claims only what the check found (D-SITE-120)
+
+From the 26 Dec review of the public page. David approved the plan.
+
+- **The tick follows the check, not the dropdown.** A chain's card showed "✓ Unchanged · covered by the
+  time-stamp" whenever no edit was selected for it, so a chain that failed for any other reason kept its tick
+  beside "No time-stamp covers these records". `claims.js` `chainCoverage` now decides the heading. The tick
+  needs three things: the anchor matches (`anchoredClaimFor` returns a claim), every block passes, and the
+  anchor covers every block. The third goes beyond the review's `v.ok` and matching anchor, because intact
+  records added after the time-stamp satisfy both without being covered. Other headings: "Later records not
+  yet time-stamped", "Later records don't match" and "Not covered by the time-stamp". An edit made on the page
+  still reads "Change detected".
+- **"Linked to previous" is styled from the link**, like "Contents match". This amends D-SITE-111, where the
+  edited block's cells were the only accented ones: the broken link in the next row is now accented too.
+- **Found by the new test, fixed:** the table looked up each row's record by its block number, not its
+  position, so a chain with its first block missing crashed the section instead of showing as broken.
+- **"It shows who declared what, and when" is withdrawn.** Nothing yet proves that an organisation made its
+  record; the page can show only what the record says. It now reads "It shows what each organisation's record
+  says, and when it was recorded." The claims guard bans the old phrase until org-held signatures (WS3) exist.
+
+`checkYourself.test.mjs` renders the real component against the published bundles: missing first, last and all
+blocks, changed content, reordering, intact and broken later records, no anchor, and every edit in every
+scenario. The test loader compiles the page's JSX with the existing TypeScript dependency.

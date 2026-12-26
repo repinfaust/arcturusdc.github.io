@@ -269,7 +269,7 @@ They have 40 seconds and are sceptical of AI-written marketing.
 2. **The case**, the upgraded `CreditCase`: scenario picker, timeline, per-agency status, the 14-day indicator, and suggested reply and next action.
 3. **Check it yourself:** the tamper toggle, the anchor panel (rendered via `ANCHORED_CLAIM`), the proof pack download, and the `openssl` one-liner.
 4. **What Orbit shows and what it doesn't.** Four short lines:
-   - It shows who declared what, and when.
+   - It shows what each organisation's record says, and when it was recorded. (Reworded, D-SITE-120: nothing proves who made a record until WS3.)
    - It shows the record is unchanged since it was anchored.
    - It doesn't show a declaration is true.
    - It doesn't show that every action was reported.

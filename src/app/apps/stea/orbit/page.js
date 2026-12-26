@@ -39,7 +39,7 @@ export default function OrbitPage() {
       <section className={s.band} aria-labelledby="shows-heading">
         <h2 id="shows-heading">What Orbit shows, and what it doesn’t</h2>
         <ul className={s.shows}>
-          <li><span aria-hidden="true">✓</span> It shows who declared what, and when.</li>
+          <li><span aria-hidden="true">✓</span> It shows what each organisation’s record says, and when it was recorded.</li>
           <li><span aria-hidden="true">✓</span> It shows a record is unchanged since it was anchored.</li>
           <li><span aria-hidden="true">✗</span> It doesn’t show that a declaration is true.</li>
           <li><span aria-hidden="true">✗</span> It doesn’t show that every action was reported.</li>

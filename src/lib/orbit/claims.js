@@ -26,3 +26,14 @@ export function anchoredClaimFor(verification, anchor) {
   const latest = tokens.map((t) => t.genTime).sort().at(-1);
   return ANCHORED_CLAIM(anchor.orgId, anchor.blockIndex, latest, tokens.map((t) => t.vendor));
 }
+
+/**
+ * What the check found for a whole chain (D-SITE-120). Only 'covered' may be shown with a tick: the
+ * anchor matches, every block passes, and the anchor covers every block. 'later-records' are intact
+ * but came after the time-stamp; 'later-broken' ones came after it and don't match.
+ */
+export function chainCoverage(verification, anchor) {
+  if (!anchoredClaimFor(verification, anchor)) return 'not-covered';
+  if (!verification.ok) return 'later-broken';
+  return verification.blocks.every((b) => b.integrity === 'anchored') ? 'covered' : 'later-records';
+}
