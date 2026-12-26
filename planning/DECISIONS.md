@@ -3423,3 +3423,20 @@ From the 26 Dec review of the public page. David approved the plan.
 `checkYourself.test.mjs` renders the real component against the published bundles: missing first, last and all
 blocks, changed content, reordering, intact and broken later records, no anchor, and every edit in every
 scenario. The test loader compiles the page's JSX with the existing TypeScript dependency.
+
+## 2026-12-26 — Orbit: the case history is the chains, and each referral has its own clock (D-SITE-121)
+
+- **History from the chains** (`creditCase.js` `caseHistory`). The list came from the static walkthrough
+  records, so the 30 Oct referral that starts the "day 6 of 14" clock was missing. It now shows every chained
+  record once, in date order, worded from the record's own fields. That includes `DISPUTE_REFERRED` (30 Oct)
+  and `LENDER_RESPONDED` (05 Nov). A submission to each agency is its own entry. Until the chains load, or if
+  they can't, it uses the payloads they were built from; a test holds the two equal for every published bundle.
+- **Edits show in the history.** It reads the same checked chains as the call preparation, so the two can't
+  disagree. An edited record is marked "changed since the time-stamp".
+- **P09 is background.** The lender's account history is on no chain (D-SITE-104), so it is no longer listed as
+  a record. It stays below the list, labelled "Background, not on a chain".
+- **One clock per referring agency.** `assessEvidence` returned a single `response` that each pass of the loop
+  overwrote, so with two referrals only the last survived. It now returns `responses`, an array, and the page
+  shows a clock for each. The old field is removed, not kept as an alias. In the downloaded summary, `records`
+  and `evidence.responses` follow the same shapes.
+- `caseReport` keeps the walkthrough's agency statuses and wording, which the evidence is tested against.

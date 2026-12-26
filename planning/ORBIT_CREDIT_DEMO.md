@@ -17,7 +17,7 @@ creates a local file if the user asks to download one.
 4. Select **Correction applied**. Both agencies now confirm C17. What the customer
    can see on a refreshed report remains unknown.
 5. Point to each agency's status and record integrity. Then the response clock: Agency
-   B referred the dispute (R30) on 30 Oct and the lender responded on 05 Nov, day 6 of
+   B referred the dispute (R30) on 30 Oct (first in the case history) and the lender responded on 05 Nov, day 6 of
    the 14 days proposed in FCA CP26/7 for the lender's response. Say it is a proposal;
    final rules are pending. Agency outcomes are timed from submission, with no deadline.
 6. **Check it yourself.** Each organisation's records are a hash-linked chain whose

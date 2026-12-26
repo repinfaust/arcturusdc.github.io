@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import CheckYourself, { ORG_NAMES } from '../../src/app/apps/stea/orbit/CheckYourself.js';
+import CheckYourself from '../../src/app/apps/stea/orbit/CheckYourself.js';
 import { loadCreditBundle } from '../../src/lib/orbit/creditBundle.js';
 import { verifyPublicChain } from '../../src/lib/orbit/verifyPublic.js';
 import { linkEventV2 } from '../../src/lib/orbit/chainV2.js';
-import { applyTamper, tamperTargets, scenarios } from '../../src/lib/orbit/creditCase.js';
+import { applyTamper, tamperTargets, scenarios, ORG_NAMES } from '../../src/lib/orbit/creditCase.js';
 
 const B = 'demo-agency-b';
 const TICK = '✓ Unchanged · covered by the time-stamp';

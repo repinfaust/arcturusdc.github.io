@@ -49,14 +49,14 @@ test('public route: no Firebase, no API call, no storage; only the static bundle
 });
 
 // ---- D-SITE-104: the case assessment reads anchored chains ----
-import { creditDemoEvents, assessEvidence, DEMO_ORGS, CASE_AS_OF, RESPONSE_WINDOW, scenarios } from '../../src/lib/orbit/creditCase.js';
+import { creditDemoEvents, assessEvidence, DEMO_ORGS, CASE_AS_OF, RESPONSE_WINDOW, RESPONSE_LABELS, scenarios } from '../../src/lib/orbit/creditCase.js';
 import { linkEventV2 } from '../../src/lib/orbit/chainV2.js';
 import { anchorImprint } from '../../src/lib/orbit/anchors.js';
 import { validateEvidenceEvent } from '../../src/lib/orbit/eventTypes.js';
 import { verifyPublicChain } from '../../src/lib/orbit/verifyPublic.js';
 
-function demoBundle(scenario) {
-  const { payloads } = creditDemoEvents(scenario);
+function demoBundle(scenario, edit = (payloads) => payloads) {
+  const payloads = edit(creditDemoEvents(scenario).payloads);
   const chains = {};
   const anchors = {};
   for (const [orgId, list] of Object.entries(payloads)) {
@@ -102,7 +102,7 @@ test('evidence status per agency matches the walkthrough for every scenario', as
     assert.equal(legacy[status], caseReport(scenario).agencies.B, scenario);
     assert.equal(a.agencies.A.integrity, 'anchored');
     assert.equal(a.agencies.B.integrity, status === 'missing' ? null : 'anchored');
-    assert.equal(a.response.integrity, 'anchored');
+    assert.equal(a.responses[0].integrity, 'anchored');
     assert.equal(a.agencies.B.submitted, true, 'the lender recorded submitting C17 to Agency B');
   }
 });
@@ -130,14 +130,14 @@ test('CP26/7 clock: from the agency referral to the lender response; agency outc
   assert.equal(RESPONSE_WINDOW.label, 'proposed in FCA CP26/7; final rules pending (FCA update expected 2027)');
   const applied = demoBundle('applied');
   const a = assessEvidence(applied, await verifyAll(applied));
-  assert.deepEqual(a.response, { referredBy: 'B', disputeRef: 'R30', from: '2026-10-30', to: '2026-11-05', elapsed: 6, open: false, withinWindow: true, responseCode: 'amended', integrity: 'anchored', records: { referral: 'covered', reply: 'covered' } });
+  assert.deepEqual(a.responses[0], { referredBy: 'B', disputeRef: 'R30', from: '2026-10-30', to: '2026-11-05', elapsed: 6, open: false, withinWindow: true, responseCode: 'amended', integrity: 'anchored', records: { referral: 'covered', reply: 'covered' } });
   assert.deepEqual(a.agencies.A.outcomeTiming, { from: '2026-11-05', to: '2026-11-06', elapsed: 1, open: false });
   assert.deepEqual(a.agencies.B.outcomeTiming, { from: '2026-11-05', to: '2026-11-07', elapsed: 2, open: false });
   assert.ok(!('withinWindow' in a.agencies.B.outcomeTiming), 'no deadline on agency outcomes');
   const missing = demoBundle('missing');
   const m = assessEvidence(missing, await verifyAll(missing));
   assert.deepEqual(m.agencies.B.outcomeTiming, { from: '2026-11-05', to: CASE_AS_OF, elapsed: 7, open: true });
-  assert.equal(m.response.elapsed, 6);
+  assert.equal(m.responses[0].elapsed, 6);
   const src = readFileSync('src/lib/orbit/creditCase.js', 'utf8');
   assert.doesNotMatch(src, /Date\.now|new Date\(\)/);
 });
@@ -147,14 +147,14 @@ test('CP26/7 clock: an open referral counts to the case date and can pass the wi
   const L = DEMO_ORGS.lender;
   const noResponse = { ...bundle, chains: { ...bundle.chains, [L]: bundle.chains[L].filter((e) => e.eventType !== 'LENDER_RESPONDED') } };
   const a = assessEvidence(noResponse, await verifyAll(noResponse));
-  assert.equal(a.response.open, true);
-  assert.equal(a.response.to, CASE_AS_OF);
-  assert.equal(a.response.elapsed, 13);
+  assert.equal(a.responses[0].open, true);
+  assert.equal(a.responses[0].to, CASE_AS_OF);
+  assert.equal(a.responses[0].elapsed, 13);
   const late = { ...bundle, chains: { ...bundle.chains, [L]: bundle.chains[L].map((e) => (e.eventType === 'LENDER_RESPONDED' ? { ...e, occurredAt: '2026-11-20' } : e)) } };
   const b = assessEvidence(late, await verifyAll(late));
-  assert.equal(b.response.elapsed, 21);
-  assert.equal(b.response.withinWindow, false);
-  assert.equal(b.response.integrity, 'failed', 'and the edit is visible');
+  assert.equal(b.responses[0].elapsed, 21);
+  assert.equal(b.responses[0].withinWindow, false);
+  assert.equal(b.responses[0].integrity, 'failed', 'and the edit is visible');
 });
 
 test('tamper: each target edits one field of one block, in a copy; the original is untouched', async () => {
@@ -201,7 +201,7 @@ test('tampering Agency B blames Agency B’s changed and broken blocks, says "ca
   const v = await verifyAll({ ...bundle, chains });
   assert.deepEqual(v[DEMO_ORGS.B].blocks.map(integrityLabel), ['cant-confirm', 'cant-confirm', 'fails', 'fails']);
   const a = assessEvidence({ chains }, v);
-  assert.deepEqual(a.response.records, { referral: 'not-covered', reply: 'covered' });
+  assert.deepEqual(a.responses[0].records, { referral: 'not-covered', reply: 'covered' });
   assert.equal(a.agencies.B.recordState, 'changed-here');
   assert.equal(a.agencies.A.recordState, 'covered');
 });
@@ -223,8 +223,8 @@ test('every scenario, every tamper target: the changed block "fails"; no block t
       }
       const a = assessEvidence({ chains }, v);
       const lenderChanged = t.orgId === DEMO_ORGS.lender;
-      if (!lenderChanged) assert.equal(a.response.records.reply, 'covered', `${scenario} ${t.id}: our reply wrongly flagged`);
-      if (t.orgId !== DEMO_ORGS.B) assert.equal(a.response.records.referral, 'covered', `${scenario} ${t.id}: referral wrongly flagged`);
+      if (!lenderChanged) assert.equal(a.responses[0].records.reply, 'covered', `${scenario} ${t.id}: our reply wrongly flagged`);
+      if (t.orgId !== DEMO_ORGS.B) assert.equal(a.responses[0].records.referral, 'covered', `${scenario} ${t.id}: referral wrongly flagged`);
       // "changed since the time-stamp" only for the record actually edited
       for (const agency of ['A', 'B']) {
         const st = a.agencies[agency].recordState;
@@ -232,7 +232,7 @@ test('every scenario, every tamper target: the changed block "fails"; no block t
           || (t.eventType === 'CORRECTION_SUBMITTED' && bundle.chains[t.orgId][t.blockIndex - 1].agencyId === DEMO_ORGS[agency]);
         assert.equal(st === 'changed-here', edited, `${scenario} ${t.id}: Agency ${agency} row ${st}`);
       }
-      if (t.eventType === 'LENDER_RESPONDED') assert.equal(a.response.records.reply, 'changed-here', `${scenario} ${t.id}`);
+      if (t.eventType === 'LENDER_RESPONDED') assert.equal(a.responses[0].records.reply, 'changed-here', `${scenario} ${t.id}`);
       // Lender submissions count towards that agency's row, whatever their item reference now says
       if (t.eventType === 'CORRECTION_SUBMITTED') {
         const agency = Object.keys(DEMO_ORGS).find((k) => k !== 'lender' && DEMO_ORGS[k] === bundle.chains[t.orgId][t.blockIndex - 1].agencyId);
@@ -245,9 +245,9 @@ test('every scenario, every tamper target: the changed block "fails"; no block t
       };
       const ref = bundle.chains[DEMO_ORGS.B].find((e) => e.eventType === 'DISPUTE_REFERRED');
       const rep = bundle.chains[DEMO_ORGS.lender].find((e) => e.eventType === 'LENDER_RESPONDED');
-      dir(DEMO_ORGS.B, ref.blockIndex, a.response.records.referral);
-      dir(DEMO_ORGS.lender, rep.blockIndex, a.response.records.reply);
-      if (t.eventType === 'DISPUTE_REFERRED') assert.equal(a.response.records.referral, 'changed-here', `${scenario} ${t.id}`);
+      dir(DEMO_ORGS.B, ref.blockIndex, a.responses[0].records.referral);
+      dir(DEMO_ORGS.lender, rep.blockIndex, a.responses[0].records.reply);
+      if (t.eventType === 'DISPUTE_REFERRED') assert.equal(a.responses[0].records.referral, 'changed-here', `${scenario} ${t.id}`);
     }
   }
 });
@@ -282,7 +282,8 @@ test('UI wording: detection language; the banner sits above the table; only the 
   assert.match(credit, /referral record/);
   assert.match(credit, /Our response record/);
   assert.doesNotMatch(credit, /record amended/);
-  assert.match(credit, /amended: 'entry corrected'/);
+  assert.equal(RESPONSE_LABELS.amended, 'entry corrected');
+  assert.match(credit, /RESPONSE_LABELS\[r\.responseCode\]/);
 });
 
 // ---- Tamper UX (D-SITE-111): detecting the change is the success state ----
@@ -412,4 +413,74 @@ test('UI: the fifth chip, and the reply comes from the evidence, not the scenari
   assert.match(credit, /'reference-changed': '\? Found, reference changed'/);
   assert.match(credit, /evidenceReply\(/);
   assert.match(css, /\.chip-reference-changed\s*\{/);
+});
+
+// ---- D-SITE-121: one clock per referring agency; the history is the chains ----
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+const refer = (agency, n, occurredAt, disputeRef) => ({ eventType: 'DISPUTE_REFERRED', orgId: DEMO_ORGS[agency], eventId: `ev_cf017_${DEMO_ORGS[agency].replace(/-/g, '_')}_${n}`,
+  occurredAt, chainVersion: 2, agencyId: DEMO_ORGS[agency], disputeRef, lenderId: DEMO_ORGS.lender });
+const bothRefer = (payloads) => ({ ...payloads, [DEMO_ORGS.A]: [refer('A', '00', '2026-10-28', 'R28'), ...payloads[DEMO_ORGS.A]] });
+
+test('both agencies refer: one response clock each, with its own dates, reply and records', async () => {
+  const bundle = demoBundle('applied', bothRefer);
+  const a = assessEvidence(bundle, await verifyAll(bundle));
+  assert.equal(a.responses.length, 2);
+  assert.deepEqual(a.responses[0], { referredBy: 'A', disputeRef: 'R28', from: '2026-10-28', to: CASE_AS_OF, elapsed: 15, open: true, withinWindow: false, responseCode: null, integrity: 'anchored', records: { referral: 'covered', reply: null } });
+  assert.deepEqual(a.responses[1], { referredBy: 'B', disputeRef: 'R30', from: '2026-10-30', to: '2026-11-05', elapsed: 6, open: false, withinWindow: true, responseCode: 'amended', integrity: 'anchored', records: { referral: 'covered', reply: 'covered' } });
+  assert.ok(!('response' in a), 'no single-referral field left to read by mistake');
+
+  const { ResponseClocks } = await import('../../src/app/apps/stea/orbit/CreditCase.js');
+  const html = renderToStaticMarkup(createElement(ResponseClocks, { responses: a.responses }));
+  assert.match(html, /Our response to Agency A’s referral R28.*No response yet · day 15 of 14 · past the 14 days/);
+  assert.match(html, /Our response to Agency B’s referral R30.*Responded on 05 Nov \(entry corrected\) · day 6 of 14/);
+});
+
+test('no agency refers: no clock', async () => {
+  const bundle = demoBundle('applied', (p) => ({ ...p, [DEMO_ORGS.B]: p[DEMO_ORGS.B].filter((e) => e.eventType !== 'DISPUTE_REFERRED') }));
+  assert.deepEqual(assessEvidence(bundle, await verifyAll(bundle)).responses, []);
+});
+
+test('case history: every chained record once, in date order, and both ends of the response clock', async () => {
+  const { caseHistory } = await import('../../src/lib/orbit/creditCase.js');
+  for (const [scenario] of scenarios) {
+    const published = {};
+    for (const orgId of Object.values(DEMO_ORGS)) published[orgId] = JSON.parse(readFileSync(`public/orbit/demo/credit/${scenario}/chain-${orgId}.json`, 'utf8'));
+    const history = caseHistory(published);
+    assert.deepEqual(history.map((h) => h.id).sort(), Object.values(published).flat().map((e) => e.eventId).sort(), scenario);
+    assert.deepEqual(history.map((h) => h.occurredAt), history.map((h) => h.occurredAt).sort(), scenario);
+    assert.deepEqual(caseHistory(creditDemoEvents(scenario).payloads), history, `${scenario}: the same before the chains load`);
+    assert.deepEqual([history[0].occurredAt, history[0].source, history[0].ref], ['2026-10-30', 'Agency B', 'R30'], scenario);
+    assert.match(history[0].detail, /referred the customer’s dispute to the lender/);
+    const reply = history.find((h) => h.eventType === 'LENDER_RESPONDED');
+    assert.deepEqual([reply.occurredAt, reply.source, reply.ref], ['2026-11-05', 'Lender', 'R30'], scenario);
+    assert.match(reply.detail, /replied to Agency B’s referral: entry corrected/);
+    assert.ok(history.every((h) => h.detail && !/undefined|null/.test(h.detail)), scenario);
+  }
+});
+
+test('case history: an edited record shows its edited content and is marked, and nothing else is', async () => {
+  const { caseHistory, tamperTargets, applyTamper } = await import('../../src/lib/orbit/creditCase.js');
+  for (const [scenario] of scenarios) {
+    const bundle = demoBundle(scenario);
+    for (const t of tamperTargets(bundle.chains)) {
+      const chains = applyTamper(bundle.chains, t.id);
+      const history = caseHistory(chains, await verifyAll({ ...bundle, chains }));
+      assert.deepEqual(history.filter((h) => h.changed).map((h) => h.id), [chains[t.orgId][t.blockIndex - 1].eventId], `${scenario} ${t.id}`);
+      assert.deepEqual(history.map((h) => h.occurredAt), history.map((h) => h.occurredAt).sort(), `${scenario} ${t.id}: order`);
+    }
+  }
+});
+
+test('page: the history lists the referral and the response; P09 is background, not a chained record', async () => {
+  const { default: CreditCase } = await import('../../src/app/apps/stea/orbit/CreditCase.js');
+  const html = renderToStaticMarkup(createElement(CreditCase));
+  const list = html.slice(html.indexOf('<ol>'), html.indexOf('</ol>'));
+  assert.equal(list.split('<li>').length - 1, 8, 'five lender records, one from Agency A, two from Agency B');
+  assert.match(html, /<h2>Case history<\/h2><span>8 records<\/span>/);
+  assert.match(list, /30 Oct.*Agency B.*R30.*referred/);
+  assert.match(list, /05 Nov.*replied to Agency B’s referral/);
+  assert.doesNotMatch(list, /P09/);
+  assert.match(html.slice(html.indexOf('</ol>')), /Background, not on a chain[^<]*P09/);
 });

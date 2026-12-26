@@ -1,11 +1,10 @@
 'use client';
 
-import { tamperTargets, tamperVerdict, detectionState } from '@/lib/orbit/creditCase';
+import { tamperTargets, tamperVerdict, detectionState, ORG_NAMES } from '@/lib/orbit/creditCase';
 import { anchoredClaimFor, chainCoverage } from '@/lib/orbit/claims';
 import { trackOrbit } from './TrackedLink';
 import s from './orbit.module.css';
 
-export const ORG_NAMES = { 'demo-lender': 'Lender', 'demo-agency-a': 'Agency A', 'demo-agency-b': 'Agency B' };
 // Detection language (D-SITE-111): catching the edit is the success state, so nothing reads as an alarm.
 const STATE = {
   'changed-here': 'changed here',

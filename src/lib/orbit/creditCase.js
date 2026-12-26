@@ -55,6 +55,7 @@ export function caseReport(scenario) {
    ========================================================== */
 
 export const DEMO_ORGS = { lender: 'demo-lender', A: 'demo-agency-a', B: 'demo-agency-b' };
+export const ORG_NAMES = { [DEMO_ORGS.lender]: 'Lender', [DEMO_ORGS.A]: 'Agency A', [DEMO_ORGS.B]: 'Agency B' };
 export const CASE_REF = 'CF-017';
 export const CASE_AS_OF = '2026-11-12'; // the customer call the walkthrough prepares for
 // The lender's response to an agency's dispute referral (CP26/7 paras 3.76-3.77). It is not a deadline
@@ -97,6 +98,36 @@ export function creditDemoEvents(scenario) {
     [B]: [referral, ...choice[2].map((r, i) => agencyEvent(r, i + 2))],
   };
   return { scenario, caseRef: CASE_REF, orgs: DEMO_ORGS, payloads };
+}
+
+/* Case history (D-SITE-121): one entry per chained record, worded from the record itself. */
+/** P09 is the lender's internal account history. No chain holds it, so it is never listed as a record. */
+export const CASE_BACKGROUND = { ref: original[0].ref, source: original[0].source, detail: original[0].detail };
+export const RESPONSE_LABELS = { amended: 'entry corrected', 'no-change': 'no change', 'information-requested': 'information requested' };
+const REASONS = { 'reference-mismatch': 'a reference mismatch' };
+const name = (orgId) => ORG_NAMES[orgId] ?? orgId;
+const HISTORY = {
+  DISPUTE_REFERRED: (e) => [e.disputeRef, `${name(e.agencyId)} referred the customer’s dispute to the lender.`],
+  DISPUTE_RECEIVED: (e) => [e.disputeRef, `The lender received the dispute by ${e.channel === 'agency-referral' ? 'agency referral' : e.channel}.`],
+  CORRECTION_APPROVED: (e) => [e.recordRef, `A reviewer (${e.reviewerRole.replace(/-/g, ' ')}) approved correction ${e.itemRef}.`],
+  CORRECTION_SUBMITTED: (e) => [e.recordRef, `The lender sent correction ${e.itemRef} to ${name(e.agencyId)} in batch ${e.batchRef}.`],
+  LENDER_RESPONDED: (e) => [e.disputeRef, `The lender replied to ${name(e.agencyId)}’s referral: ${RESPONSE_LABELS[e.responseCode] ?? e.responseCode}.`],
+  AGENCY_RECEIPT: (e) => [e.recordRef, `${name(e.agencyId)} acknowledged delivery of batch ${e.batchRef}. The receipt covers the whole file.`],
+  AGENCY_OUTCOME: (e) => [e.recordRef, e.outcome === 'applied' ? `${name(e.agencyId)} confirmed it applied correction ${e.itemRef}.`
+    : `${name(e.agencyId)} ${e.reasonCode ? `reported ${REASONS[e.reasonCode] ?? e.reasonCode} and ` : ''}rejected correction ${e.itemRef}.`],
+};
+
+/**
+ * Every record in `chains`, in date order. On one date a referral comes first, then chain order.
+ * `chains` may also be creditDemoEvents' payloads, which the chains were built from. With
+ * `verifications`, a record whose contents no longer match its hash is marked `changed`.
+ */
+export function caseHistory(chains, verifications = {}) {
+  const referralFirst = (h) => (h.eventType === 'DISPUTE_REFERRED' ? 0 : 1);
+  return Object.entries(chains).flatMap(([orgId, events]) => events.map((e, i) => {
+    const [ref, detail] = HISTORY[e.eventType](e);
+    return { id: e.eventId, eventType: e.eventType, occurredAt: e.occurredAt, source: name(orgId), ref, detail, changed: verifications[orgId]?.blocks[i]?.hash === false };
+  })).sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || referralFirst(a) - referralFirst(b));
 }
 
 // Identity (spec §6): a record belongs to this case by its record ID and its place in its organisation's
@@ -154,8 +185,8 @@ export function assessEvidence({ chains }, verifications) {
   const lender = DEMO_ORGS.lender;
   const lenderEvents = chains[lender] ?? [];
 
-  // CP26/7 clock: the referring agency's DISPUTE_REFERRED to the lender's LENDER_RESPONDED.
-  let response = null;
+  // CP26/7 clocks, one per referring agency: its DISPUTE_REFERRED to the lender's LENDER_RESPONDED.
+  const responses = [];
   for (const agency of ['A', 'B']) {
     const orgId = DEMO_ORGS[agency];
     const referral = (chains[orgId] ?? []).find((e) => e.eventType === 'DISPUTE_REFERRED' && e.agencyId === orgId && e.lenderId === lender);
@@ -163,12 +194,12 @@ export function assessEvidence({ chains }, verifications) {
     const reply = lenderEvents.find((e) => e.eventType === 'LENDER_RESPONDED' && e.disputeRef === referral.disputeRef && e.agencyId === orgId);
     const to = reply ? reply.occurredAt : CASE_AS_OF;
     const elapsed = daysBetween(referral.occurredAt, to);
-    response = {
+    responses.push({
       referredBy: agency, disputeRef: referral.disputeRef, from: referral.occurredAt, to, elapsed, open: !reply,
       withinWindow: elapsed <= RESPONSE_WINDOW.days, responseCode: reply?.responseCode ?? null,
       integrity: worstIntegrity([blockOf(orgId, referral), ...(reply ? [blockOf(lender, reply)] : [])]),
       records: { referral: labelOf(orgId, referral), reply: reply ? labelOf(lender, reply) : null },
-    };
+    });
   }
 
   const agencies = {};
@@ -210,7 +241,7 @@ export function assessEvidence({ chains }, verifications) {
       outcomeTiming: submission ? { from: submission.occurredAt, to, elapsed: daysBetween(submission.occurredAt, to), open: outcomes.length === 0 } : null,
     };
   }
-  return { caseRef: CASE_REF, asOf: CASE_AS_OF, window: RESPONSE_WINDOW, response, agencies };
+  return { caseRef: CASE_REF, asOf: CASE_AS_OF, window: RESPONSE_WINDOW, responses, agencies };
 }
 
 /* Tamper exercise (D-SITE-104): predefined one-field edits, made in memory on a copy. */

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { caseReport, scenarios, assessEvidence, applyTamper, evidenceReply, RESPONSE_WINDOW } from '@/lib/orbit/creditCase';
+import { caseReport, scenarios, assessEvidence, applyTamper, evidenceReply, caseHistory, creditDemoEvents, CASE_BACKGROUND, RESPONSE_LABELS, RESPONSE_WINDOW } from '@/lib/orbit/creditCase';
 import { loadCreditBundle } from '@/lib/orbit/creditBundle';
 import { verifyPublicChain } from '@/lib/orbit/verifyPublic';
 import CheckYourself from './CheckYourself';
@@ -36,8 +36,6 @@ function download(report) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
-const RESPONSE = { amended: 'entry corrected', 'no-change': 'no change', 'information-requested': 'information requested' };
-
 function OutcomeTiming({ timing }) {
   if (!timing) return <span>Correction not submitted</span>;
   return <span>{timing.open
@@ -53,14 +51,13 @@ function responseRecords(r) {
   return lines.length ? `${lines.join('. ')}.` : 'Records: unchanged · covered by the time-stamp';
 }
 
-function ResponseClock({ response }) {
-  if (!response) return null;
-  const r = response;
-  return <div className={s.clock}>
+/** One clock per referring agency (D-SITE-121). */
+export function ResponseClocks({ responses }) {
+  return responses.map((r) => <div key={r.referredBy} className={s.clock}>
     <dt>Our response to Agency {r.referredBy}’s referral {r.disputeRef}</dt>
-    <dd>{r.open ? `○ No response yet · day ${r.elapsed} of ${RESPONSE_WINDOW.days}` : `✓ Responded on ${shortDate(r.to)} (${RESPONSE[r.responseCode]}) · day ${r.elapsed} of ${RESPONSE_WINDOW.days}`}{r.withinWindow ? '' : ' · past the 14 days'}</dd>
+    <dd>{r.open ? `○ No response yet · day ${r.elapsed} of ${RESPONSE_WINDOW.days}` : `✓ Responded on ${shortDate(r.to)} (${RESPONSE_LABELS[r.responseCode]}) · day ${r.elapsed} of ${RESPONSE_WINDOW.days}`}{r.withinWindow ? '' : ' · past the 14 days'}</dd>
     <dd className={s.meta}>{responseRecords(r)}</dd>
-  </div>;
+  </div>);
 }
 
 /** Loads the scenario's anchored records and keeps the browser check current, tampered or not. */
@@ -103,6 +100,9 @@ export default function CreditCase({ onSandbox, children }) {
   const report = caseReport(scenario);
   const evidence = useEvidence(scenario);
   const assessed = evidence.check?.assessment;
+  // The chains as checked, edits included, so the history and the call preparation read the same records.
+  // Until they load, the payloads they were built from (D-SITE-121).
+  const records = caseHistory(evidence.check?.chains ?? creditDemoEvents(scenario).payloads, evidence.check?.verifications);
   // The reply follows the records as checked (spec §6), so it can never contradict the chips.
   const advice = assessed ? evidenceReply(assessed) : { reply: report.reply, next: report.next };
 
@@ -129,13 +129,15 @@ export default function CreditCase({ onSandbox, children }) {
       </header>}
       <section className={s.desk} aria-label="Interactive case review" id="case">
         <div className={s.file} ref={history}>
-          <div className={s.title}><h2>Case history</h2><span>{report.records.length} records</span></div>
-          <ol>{report.records.map(record =>
-            <li key={record.ref}>
-              <span>{record.date}</span>
-              <div><strong>{record.source}</strong> <small>{record.ref}</small><p>{record.detail}</p></div>
+          <div className={s.title}><h2>Case history</h2><span>{records.length} records</span></div>
+          <ol>{records.map(record =>
+            <li key={record.id}>
+              <span>{shortDate(record.occurredAt)}</span>
+              <div><strong>{record.source}</strong> <small>{record.ref}</small><p>{record.detail}</p>
+                {record.changed && <p className={s.changedHere}>{RECORD_STATE['changed-here']}</p>}</div>
             </li>
           )}</ol>
+          <p className={s.note}>Background, not on a chain: {CASE_BACKGROUND.source.toLowerCase()} {CASE_BACKGROUND.ref}. {CASE_BACKGROUND.detail}</p>
         </div>
         <div className={s.review} ref={assessment}>
           <div className={s.title}><h2>Call preparation</h2>
@@ -167,15 +169,15 @@ export default function CreditCase({ onSandbox, children }) {
                 </div>;
               })}
                 <div><dt>Visible on both reports</dt><dd>{report.display}</dd></div>
-                {assessed && <ResponseClock response={assessed.response}/>}
+                {assessed && <ResponseClocks responses={assessed.responses}/>}
               </dl>
-              {assessed?.response && <p className={s.note}>The {RESPONSE_WINDOW.days} days run from Agency {assessed.response.referredBy}’s referral on {shortDate(assessed.response.from)} to our response, {RESPONSE_WINDOW.label}. Agency outcomes have no deadline here; they are timed from our submission. Dates are fictional.</p>}
+              {assessed?.responses.length > 0 && <p className={s.note}>The {RESPONSE_WINDOW.days} days run from {assessed.responses.map((r) => `Agency ${r.referredBy}’s referral on ${shortDate(r.from)}`).join(' and ')} to our response, {RESPONSE_WINDOW.label}. Agency outcomes have no deadline here; they are timed from our submission. Dates are fictional.</p>}
               <h3>Suggested reply</h3><p>“{advice.reply}”</p>
               <h3>Next action</h3><p>{advice.next}</p>
             </>}
           </div>
           <button className={s.action} onClick={() => {
-            if (revealed) return download({ ...report, ...advice, evidence: assessed ?? null });
+            if (revealed) return download({ ...report, records, background: CASE_BACKGROUND, ...advice, evidence: assessed ?? null });
             setRevealed(true);
             requestAnimationFrame(() => assessment.current?.scrollIntoView());
           }}>
