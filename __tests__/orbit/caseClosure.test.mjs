@@ -84,3 +84,14 @@ test('the store reads the stored chains itself: refused without outcomes, and no
   await append(outcome(B, 'applied'));
   assert.equal((await append(close())).blockIndex, before.events.length + 1);
 });
+
+test('rejected and conflicting cases can still be closed, just not as confirmed', async () => {
+  for (const scenario of ['rejected', 'conflict']) {
+    for (const code of ['resolved-partial', 'withdrawn']) {
+      const { db, append } = await stored(scenario);
+      await assert.rejects(append(close()), /can't close as resolved-confirmed/, scenario);
+      await append(close(code));
+      assert.equal((await readEvidenceChain(db, lender)).events.at(-1).closureCode, code, `${scenario} ${code}`);
+    }
+  }
+});
