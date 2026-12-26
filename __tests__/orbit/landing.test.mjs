@@ -89,7 +89,8 @@ test('one Orbit page: the old overview redirects to it, and nothing links to or 
   for (const f of ['src/data/portfolio.js', 'src/app/capabilities/page.js']) {
     const src = readFileSync(f, 'utf8');
     assert.doesNotMatch(src, /orbit\/overview/, f);
-    assert.match(src, /'\/apps\/stea\/orbit'|"\/apps\/stea\/orbit"/, f);
+    assert.match(src, /(href: '|href=")\/orbit['"]/, `${f}: links by the short link`);
+    assert.match(src, /credit file correction with every agency/, `${f}: the credit-correction positioning (D-SITE-125)`);
   }
 });
 

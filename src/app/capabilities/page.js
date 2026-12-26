@@ -62,9 +62,9 @@ export default function Capabilities() {
               <ul className="list-disc list-inside space-y-1">
                 <li>
                   <strong>
-                    <a className="text-red-600 hover:underline" href="/apps/stea/orbit">Orbit</a>
+                    <a className="text-red-600 hover:underline" href="/orbit">Orbit</a>
                   </strong>{" "}
-                  - an append-only, verifiable ledger for recording decisions, data usage, and system interactions in a way that supports accountability and post-hoc review.
+                  - reconciles each credit file correction with every agency’s reply, item by item, so a lender’s team knows what it can tell the customer today.
                 </li>
                 <li>Exploring how cryptographic proofs and structured logs can replace brittle screenshots, spreadsheets, and "trust me" documentation.</li>
                 <li>Designing for explainability rather than blind automation.</li>

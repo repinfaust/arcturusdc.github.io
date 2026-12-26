@@ -134,15 +134,15 @@ export const portfolioItems = [
     exposure: 'Public concept',
     status: 'B2B concept',
     summary:
-      'AI system audit-trail infrastructure for provenance, observability, lineage, consent evidence, and compliance workflows.',
-    emphasis: 'Built around bounded accountability: what rules applied, who approved, what was believed, and what can be proven.',
-    proof: ['AI Act workflow', 'Verifiable event model', 'Consent and lineage demos'],
-    href: '/apps/stea/orbit',
+      'Reconciles each credit file correction with every agency’s reply, item by item, so a lender knows what it can tell the customer today.',
+    emphasis: 'A batch receipt is not an outcome: see which agency applied, rejected or never answered each correction.',
+    proof: ['Fictional case to try', 'Records you can check yourself', 'No customer data'],
+    href: '/orbit',
     secondaryLinks: [
       { label: 'Charity POC', href: '/apps/stea/orbit-charity' },
       { label: 'GrapheneOS POC', href: '/apps/stea/orbit-grapheneos' },
     ],
-    tags: ['AI governance', 'Compliance', 'Auditability'],
+    tags: ['Credit reporting', 'Complaints', 'Reconciliation'],
     views: ['portfolio', 'ai', 'b2b'],
   },
   {

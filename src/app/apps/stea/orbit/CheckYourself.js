@@ -107,7 +107,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
     <ul className={s.limits}>
       <li>Your browser checked hashes, links and imprints. It did not check the time-stamp signatures; <code>verify.sh</code> does that with openssl.</li>
       <li>Orbit’s HMAC signatures on these records used a one-off secret that was discarded after the build. Nobody, including Orbit, can check them.</li>
-      <li>Unchanged since the time-stamp does not mean true. A record shows what an organisation declared, not that it happened.</li>
+      <li>Unchanged since the time-stamp does not mean true. It shows what an organisation’s record says, not that it happened.</li>
     </ul>
   </section>;
 }

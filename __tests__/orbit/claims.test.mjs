@@ -29,6 +29,7 @@ const ORBIT_ROUTE_DIRS = [
 ];
 const PAGES = ORBIT_ROUTE_DIRS.flatMap(sourcesUnder).sort();
 const README = 'src/lib/orbit/README.md';
+const LISTINGS = ['src/data/portfolio.js', 'src/app/capabilities/page.js']; // describe Orbit elsewhere on the site (D-SITE-125)
 
 test('the guard covers every Orbit route named in D-SITE-102', () => {
   for (const p of [
@@ -65,20 +66,18 @@ const BANNED = [
   // D-SITE-120: nothing proves an organisation made a record until org-held signatures exist (WS3)
   /who declared what/i,
   /proves provenance/i, // D-SITE-123
+  // D-SITE-125
+  /what an organisation declared/i,
+  /audit-trail infrastructure/i,
+  /append-only, verifiable/i,
 ];
 
-for (const page of [...PAGES, README]) {
+for (const page of [...PAGES, README, ...LISTINGS]) {
   test(`${page}: no unverified integrity or commercial claim`, () => {
     const src = read(page);
     for (const re of BANNED) assert.doesNotMatch(src, re, `${page} matches ${re}`);
   });
 }
-
-test('pages that link to Orbit don’t revive its withdrawn claims (D-SITE-120, D-SITE-123)', () => {
-  for (const p of ['src/data/portfolio.js', 'src/app/capabilities/page.js']) {
-    for (const re of [/who declared what/i, /proves provenance/i]) assert.doesNotMatch(read(p), re, p);
-  }
-});
 
 const AI_ACT = 'src/app/apps/stea/orbit/AI-Act-Technical-DocumentationBundle/page.js';
 
@@ -154,7 +153,7 @@ const AFFIRMATIVE_INDEPENDENCE = [
 // The owner-only ledger (D-SITE-063) states its own verified anchoring and is out of scope here.
 const LEDGER = 'src/app/apps/stea/orbit/evidence/EvidenceTimeline.js';
 
-for (const page of PAGES) {
+for (const page of [...PAGES, ...LISTINGS]) {
   test(`${page}: no affirmative independence claim outside ANCHORED_CLAIM`, () => {
     const src = read(page);
     for (const re of AFFIRMATIVE_INDEPENDENCE) assert.doesNotMatch(src, re, `${page} matches ${re}`);

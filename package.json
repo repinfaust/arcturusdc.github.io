@@ -13,9 +13,9 @@
     "little-fibbing:sync": "bash ./scripts/sync-little-fibbing-web.sh",
     "paygo:seed-docs": "node scripts/seed-paygo-poc-docs.js",
     "test:rules": "firebase emulators:exec --only firestore,storage \"jest --config jest.rules.config.js\"",
-    "test:catalogue": "node --test \"__tests__/catalogue/*.test.mjs\"",
-    "test:orbit": "node scripts/orbit/run-tests.mjs",
-    "test:mandrake-deletion": "node --import ./__tests__/mandrake-deletion/register.mjs --test \"__tests__/mandrake-deletion/*.test.mjs\""
+    "test:catalogue": "node scripts/run-node-tests.mjs catalogue",
+    "test:orbit": "node scripts/run-node-tests.mjs orbit --setup=fakes/loader.mjs",
+    "test:mandrake-deletion": "node scripts/run-node-tests.mjs mandrake-deletion --setup=register.mjs"
   },
   "dependencies": {
     "@apidevtools/swagger-parser": "^10.1.0",

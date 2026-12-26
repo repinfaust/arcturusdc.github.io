@@ -3478,3 +3478,15 @@ scenario. The test loader compiles the page's JSX with the existing TypeScript d
   labelled as the older prototype.
 - If it is ever linked again, use the label "Older technical prototype (v1): shared demo data and Orbit-only
   checks, not the anchored evidence above."
+
+## 2026-12-26 — Orbit: one description across the site; all node --test suites use the runner (D-SITE-125)
+
+- **Portfolio card and `/capabilities`** now describe credit file correction and link to `/orbit`. They still sold
+  "AI system audit-trail infrastructure" and "an append-only, verifiable ledger". The card's emphasis, proof
+  points and tags changed too, because they carried the same older story.
+- **Check section:** "shows what an organisation declared" is now "shows what an organisation's record says", for
+  the reason in D-SITE-120.
+- **Claims guard:** bans the three phrases, and applies every ban and the scoped independence rule to
+  `src/data/portfolio.js` and `src/app/capabilities/page.js` as well.
+- **Runner:** `scripts/orbit/run-tests.mjs` (D-SITE-122) is now `scripts/run-node-tests.mjs <suite>`. `test:orbit`,
+  `test:catalogue` and `test:mandrake-deletion` all use it, so each fails loudly on a Node older than `.nvmrc`.
