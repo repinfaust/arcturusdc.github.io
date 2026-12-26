@@ -3507,3 +3507,14 @@ D-SITE-101.
   without it.
 - **The public demo is unaffected:** it reads static files and calls none of these routes, which is tested.
 - Repeating block numbers stay a documented v1 limit (`src/lib/orbit/README.md`).
+
+## 2026-12-26 — Fonts are served from the repo, not downloaded at build time (D-SITE-128)
+
+A production build failed inside `next/font` while handling a file for the Squared layout from Google Fonts. The same
+commit built on a retry. Every `next/font/google` use (Squared, Sidestand, Repinfaust, SoRR control UI, Dialled
+changelog and calendar) now uses `next/font/local` with files in `src/fonts`, and a test stops it coming back.
+
+- Files cover Latin and Latin Extended. Google's builds also offered Cyrillic, Greek and Vietnamese on demand;
+  those characters now fall back to a system font.
+- Pages that link to Google Fonts from the browser (Material Symbols in the root layout, and some static policy and
+  game pages) are unchanged: they don't affect builds.

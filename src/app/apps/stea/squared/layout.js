@@ -1,4 +1,4 @@
-import { Archivo, IBM_Plex_Sans, IBM_Plex_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import SquaredShell from './_components/SquaredShell';
 import { enforceGate } from '@/lib/serverGate';
 
@@ -7,9 +7,23 @@ export const dynamic = 'force-dynamic';
 
 // Squared type system (planning/design/career-ops-forces): Archivo condensed
 // black for headlines, IBM Plex Sans for UI, IBM Plex Mono for data.
-const display = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-sq-display', display: 'swap' });
-const sans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-sq-sans', display: 'swap' });
-const mono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-sq-mono', display: 'swap' });
+const display = localFont({
+  src: '../../../../fonts/Archivo-Variable.woff2',
+  weight: '100 900',
+  declarations: [{ prop: 'font-stretch', value: '62% 125%' }], // the headlines are condensed
+  variable: '--font-sq-display',
+  display: 'swap',
+});
+const sans = localFont({ src: '../../../../fonts/IBMPlexSans-Variable.woff2', weight: '400 700', variable: '--font-sq-sans', display: 'swap' });
+const mono = localFont({
+  src: [
+    { path: '../../../../fonts/IBMPlexMono-Regular.woff2', weight: '400' },
+    { path: '../../../../fonts/IBMPlexMono-Medium.woff2', weight: '500' },
+    { path: '../../../../fonts/IBMPlexMono-SemiBold.woff2', weight: '600' },
+  ],
+  variable: '--font-sq-mono',
+  display: 'swap',
+});
 
 export const metadata = {
   title: 'Squared | STEa Studio',

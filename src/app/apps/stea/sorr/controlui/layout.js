@@ -1,8 +1,8 @@
-import { Inter, Manrope } from 'next/font/google';
+import localFont from 'next/font/local';
 import SorrRouteAuthGate from './_components/SorrRouteAuthGate';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-controlui-body' });
-const manrope = Manrope({ subsets: ['latin'], variable: '--font-controlui-display' });
+const inter = localFont({ src: '../../../../../fonts/Inter-Variable.woff2', weight: '100 900', variable: '--font-controlui-body' });
+const manrope = localFont({ src: '../../../../../fonts/Manrope-Variable.woff2', weight: '200 800', variable: '--font-controlui-display' });
 
 export default function SorrControlUiLayout({ children }) {
   return (

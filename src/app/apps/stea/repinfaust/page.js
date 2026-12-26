@@ -1,11 +1,13 @@
-import { EB_Garamond } from 'next/font/google';
+import localFont from 'next/font/local';
 import RepinfaustClient from './RepinfaustClient';
 import styles from './repinfaust.module.css';
 
-const ebGaramond = EB_Garamond({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  style: ['normal', 'italic'],
+const ebGaramond = localFont({
+  src: [
+    { path: '../../../../fonts/EBGaramond-Variable.woff2', weight: '400 700', style: 'normal' },
+    { path: '../../../../fonts/EBGaramond-Italic-Variable.woff2', weight: '400 700', style: 'italic' },
+  ],
+  adjustFontFallback: 'Times New Roman',
   display: 'swap',
   variable: '--repinfaust-serif',
 });

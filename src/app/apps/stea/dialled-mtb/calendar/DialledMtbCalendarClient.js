@@ -2,9 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { Space_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 
-const spaceMono = Space_Mono({ subsets: ['latin'], weight: ['400', '700'] });
+const spaceMono = localFont({
+  src: [
+    { path: '../../../../../fonts/SpaceMono-Regular.woff2', weight: '400' },
+    { path: '../../../../../fonts/SpaceMono-Bold.woff2', weight: '700' },
+  ],
+});
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
