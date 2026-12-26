@@ -66,10 +66,6 @@ export default function Capabilities() {
                   </strong>{" "}
                   - an append-only, verifiable ledger for recording decisions, data usage, and system interactions in a way that supports accountability and post-hoc review.
                 </li>
-                <li>
-                  <a className="text-red-600 hover:underline" href="/apps/stea/orbit/overview">Orbit overview</a>{" "}
-                  - the STEa + Orbit accountability framework and staged proof-of-concept plan.
-                </li>
                 <li>Exploring how cryptographic proofs and structured logs can replace brittle screenshots, spreadsheets, and "trust me" documentation.</li>
                 <li>Designing for explainability rather than blind automation.</li>
               </ul>

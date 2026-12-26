@@ -139,7 +139,6 @@ export const portfolioItems = [
     proof: ['AI Act workflow', 'Verifiable event model', 'Consent and lineage demos'],
     href: '/apps/stea/orbit',
     secondaryLinks: [
-      { label: 'STEa + Orbit overview', href: '/apps/stea/orbit/overview' },
       { label: 'Charity POC', href: '/apps/stea/orbit-charity' },
       { label: 'GrapheneOS POC', href: '/apps/stea/orbit-grapheneos' },
     ],

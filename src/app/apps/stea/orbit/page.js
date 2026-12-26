@@ -71,7 +71,6 @@ export default function OrbitPage() {
         <ul className={s.others}>
           <li><Link href="/apps/stea/orbit-charity">Charity consent review</Link>: a browser-only simulation with fictional records. Its hashes, signatures and alerts are illustrative.</li>
           <li><Link href="/apps/stea/orbit/AI-Act-Technical-DocumentationBundle" prefetch={false}>AI documentation</Link> (sign-in required): drafts Annex IV technical documentation from sample logs. The draft is not checked against the Annex.</li>
-          <li><Link href="/apps/stea/orbit/poc" prefetch={false}>Shared sandbox</Link> (sign-in required): the original audit service prototype. It stores supplied fictional profile data in separate snapshots, and its checks are made by Orbit, with Orbit’s own secret.</li>
         </ul>
       </details>
 

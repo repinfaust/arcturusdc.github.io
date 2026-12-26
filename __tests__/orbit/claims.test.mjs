@@ -33,7 +33,6 @@ const README = 'src/lib/orbit/README.md';
 test('the guard covers every Orbit route named in D-SITE-102', () => {
   for (const p of [
     'src/app/apps/stea/orbit/page.js',
-    'src/app/apps/stea/orbit/overview/page.js',
     'src/app/apps/stea/orbit/poc/page.js',
     'src/app/apps/stea/orbit/evidence/page.js',
     'src/app/apps/stea/orbit/AI-Act-Technical-DocumentationBundle/page.js',
@@ -65,6 +64,7 @@ const BANNED = [
   /orbit\.log_\w+\(/, // no Orbit logging API exists (D-SITE-055)
   // D-SITE-120: nothing proves an organisation made a record until org-held signatures exist (WS3)
   /who declared what/i,
+  /proves provenance/i, // D-SITE-123
 ];
 
 for (const page of [...PAGES, README]) {
@@ -73,6 +73,12 @@ for (const page of [...PAGES, README]) {
     for (const re of BANNED) assert.doesNotMatch(src, re, `${page} matches ${re}`);
   });
 }
+
+test('pages that link to Orbit don’t revive its withdrawn claims (D-SITE-120, D-SITE-123)', () => {
+  for (const p of ['src/data/portfolio.js', 'src/app/capabilities/page.js']) {
+    for (const re of [/who declared what/i, /proves provenance/i]) assert.doesNotMatch(read(p), re, p);
+  }
+});
 
 const AI_ACT = 'src/app/apps/stea/orbit/AI-Act-Technical-DocumentationBundle/page.js';
 

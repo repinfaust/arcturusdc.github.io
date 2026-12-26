@@ -2,8 +2,7 @@
 
 ## Present CF-017
 
-Use **/apps/stea/orbit** for the public walkthrough. The signed-in **/apps/stea/orbit/poc**
-opens on the same exercise. Neither requires seeding the sandbox. Use a fresh page
+Use **/apps/stea/orbit**, signed out, and no other Orbit page. Use a fresh page
 for each presentation. The exercise keeps selections in component state and only
 creates a local file if the user asks to download one.
 
@@ -37,10 +36,13 @@ lookup, AI inference or automatic decision occurs. The browser recomputes hashes
 and imprints; `verify.sh` checks the time-stamp signatures. The page reads only its own
 static files under `/orbit/demo/credit/`. The contact link opens an email draft.
 
-## Shared sandbox only
+## Shared sandbox: internal, not for buyers
 
-**Open shared sandbox** switches to the existing v1 Firestore dashboard. It requires
-the existing STEa session and workspace membership. All sandbox participants can
+Older technical prototype (v1): shared demo data and Orbit-only checks, not the anchored evidence
+above. The public page doesn't link to it (D-SITE-124). Don't show it in a buyer walkthrough.
+
+**/apps/stea/orbit/poc** opens on the same credit case. **Open shared sandbox** switches to
+the existing v1 Firestore dashboard. It requires the existing STEa session and workspace membership. All sandbox participants can
 read the same demo subject. Never enter personal records, customer identifiers or
 production credentials. Keep the API console closed during presentations.
 

@@ -1,7 +1,7 @@
 // Orbit landing page (D-SITE-106): structure, copy rules and the short link.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const page = readFileSync('src/app/apps/stea/orbit/page.js', 'utf8');
@@ -68,11 +68,35 @@ test('analytics: the four events, through the consent-gated site helper only', (
   assert.doesNotMatch(tracked + caseSrc + check, /gtag\(|dataLayer/);
 });
 
-test('other prototypes carry honest labels; the AI and sandbox links say sign-in required', () => {
+test('other prototypes carry honest labels; the AI link says sign-in required', () => {
   const others = page.slice(page.indexOf('Other prototypes'));
   assert.match(others, /AI documentation<\/Link> \(sign-in required\)/);
-  assert.match(others, /Shared sandbox<\/Link> \(sign-in required\)/);
   assert.match(others, /illustrative/);
   assert.match(others, /Annex IV/);
   assert.doesNotMatch(others, /GrapheneOS/i);
+});
+
+test('one Orbit page: the old overview redirects to it, and nothing links to or lists the overview (D-SITE-123)', async () => {
+  const require = createRequire(import.meta.url);
+  const redirects = await require('../../next.config.js').redirects();
+  assert.deepEqual(redirects.find((x) => x.source === '/apps/stea/orbit/overview'),
+    { source: '/apps/stea/orbit/overview', destination: '/apps/stea/orbit', permanent: true });
+  assert.ok(!existsSync('src/app/apps/stea/orbit/overview/page.js'), 'no unreachable page left behind the redirect');
+  const { default: sitemap } = await import('../../src/app/sitemap.js');
+  const urls = sitemap().map((x) => x.url);
+  assert.ok(urls.includes('https://www.arcturusdc.com/apps/stea/orbit'));
+  assert.ok(!urls.some((u) => u.includes('orbit/overview')), 'a redirecting URL is not listed');
+  for (const f of ['src/data/portfolio.js', 'src/app/capabilities/page.js']) {
+    const src = readFileSync(f, 'utf8');
+    assert.doesNotMatch(src, /orbit\/overview/, f);
+    assert.match(src, /'\/apps\/stea\/orbit'|"\/apps\/stea\/orbit"/, f);
+  }
+});
+
+test('the shared sandbox is not linked from the public page or used in the buyer walkthrough (D-SITE-124)', () => {
+  for (const src of [page, caseSrc, check]) assert.doesNotMatch(src, /orbit\/poc/);
+  const guide = readFileSync('planning/ORBIT_CREDIT_DEMO.md', 'utf8');
+  const walkthrough = guide.slice(guide.indexOf('## Present CF-017'), guide.indexOf('## Shared sandbox'));
+  assert.ok(walkthrough.length > 500);
+  assert.doesNotMatch(walkthrough, /orbit\/poc|sandbox/i);
 });

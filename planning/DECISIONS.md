@@ -3458,3 +3458,23 @@ scenario. The test loader compiles the page's JSX with the existing TypeScript d
   neither npm's shell nor Node 20 expands. It now lists them with `fs` and passes them by name, and fails with a
   clear message on a Node older than `.nvmrc`, an unreadable `.nvmrc` or an empty list. Checked on real Node
   18, 20, 22 and 24. `test:catalogue` and `test:mandrake-deletion` still use a quoted glob; not changed here.
+
+## 2026-12-26 — Orbit: one public page; the older overview redirects to it (D-SITE-123)
+
+- **`/apps/stea/orbit/overview` permanently redirects to `/apps/stea/orbit`,** and its page is removed. It sold a
+  12–18 week STEa + Orbit AI-governance PoC while the landing page sells a fixed-price credit-file review, so a
+  buyer who clicked through saw two products under one name. The old page is in git history.
+- **Sitemap:** lists `/apps/stea/orbit`, not the redirecting URL.
+- **Links:** the overview links on `/capabilities` and the portfolio card are removed rather than repointed,
+  because each already sits beside a link to `/apps/stea/orbit`.
+- **Claims guard:** bans "proves provenance", and checks the two linking files for it and for "who declared what".
+
+## 2026-12-26 — Orbit: the shared sandbox is off the buyer path (D-SITE-124)
+
+- **The landing page no longer links to `/apps/stea/orbit/poc`.** The sandbox is the v1 prototype: shared demo
+  data, and checks Orbit makes with its own secret. Beside the anchored evidence it invites the wrong comparison.
+  It stays available, signed in, at its own address. No sandbox behaviour changed.
+- **Presenter guide:** the buyer walkthrough uses the public page only. The sandbox section is marked internal and
+  labelled as the older prototype.
+- If it is ever linked again, use the label "Older technical prototype (v1): shared demo data and Orbit-only
+  checks, not the anchored evidence above."

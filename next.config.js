@@ -20,6 +20,12 @@ const nextConfig = {
         destination: '/apps/stea/orbit',
         permanent: true,
       },
+      // The older STEa + Orbit overview told a different product story (D-SITE-123)
+      {
+        source: '/apps/stea/orbit/overview',
+        destination: '/apps/stea/orbit',
+        permanent: true,
+      },
       // Art Atlas is public; it moved out of the signed-in STEa area (D-SITE-078)
       {
         source: '/apps/stea/art-atlas/:path*',

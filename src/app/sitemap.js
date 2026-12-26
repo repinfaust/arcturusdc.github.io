@@ -12,7 +12,7 @@ export default function sitemap() {
     '/apps',
     '/apps/stea',
     '/apps/stea/explore',
-    '/apps/stea/orbit/overview',
+    '/apps/stea/orbit',
     '/apps/sorr',
     '/capabilities',
     '/product-strategy',
