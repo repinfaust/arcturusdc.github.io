@@ -9,9 +9,9 @@
     "demo-agency-b"
   ],
   "heads": [
-    {"orgId":"demo-lender","blockIndex":5,"eventHash":"7ee89587d8960cd520a4c41f10fc935f4d85d4d28d8952ff6293c208c95588f4","imprint":"bc147a8ccd3b608737c4e9e51a71b1a9cfd3b15b13194f2bece10fe0b6bb7d81"},
-    {"orgId":"demo-agency-a","blockIndex":1,"eventHash":"d93f42a8225608ebb1087a3ba8904dba15e9a4626fbda08cfea175b7c0dae629","imprint":"6141da124adee9ec1e08bb7fd18d8f76ad0389c6644ccc589c80897805a4f1ea"},
-    {"orgId":"demo-agency-b","blockIndex":3,"eventHash":"50384a5a2ad469a2fc188ee5da069ab72e547986f008cb60688acfa636504b9f","imprint":"cc7160990deba2cde2b2cacaf3b1519b406a38702cc4e6d039cda38768e14e0e"}
+    {"orgId":"demo-lender","blockIndex":5,"eventHash":"d4c9604da51c7c8655a1ebd7d8869958ca1238f564014d0d24a4587aa0a93f65","imprint":"daa7ff7659df3d3441b97c6c4485872205968e2a1d434b25d0e4e43c00ab4d99"},
+    {"orgId":"demo-agency-a","blockIndex":1,"eventHash":"fdc56d87dd433541b9674c170e213b6d65f8c52cba01b29b00c9652ee03a49d3","imprint":"d764dbcaf6dfa04aa6c4f022dee06e84ef5e4c6ea7037e67b3004aa0fd713c0f"},
+    {"orgId":"demo-agency-b","blockIndex":3,"eventHash":"b68ecbdaaf6813bcb19c926fcbdb4b60ac849bbf10f15a55e9da0382b17987f5","imprint":"b83c09a3efb153daa10ff4c2b18898cf6b0de3559c8b910ba671531b3c2a77b3"}
   ],
   "tsas": [
     {
@@ -28,27 +28,27 @@
   "hashAlg": "sha256",
   "imprint": "sha256 of {\"blockIndex\":N,\"eventHash\":\"...\",\"orgId\":\"...\"} (keys sorted, no spaces)",
   "hmac": "HMAC-SHA256 with a per-run random secret per organisation (key id demo-hmac-discarded); the secret was discarded after the build and cannot be checked",
-  "builtAt": "2026-12-19T20:34:54.220Z",
+  "builtAt": "2026-12-26T20:59:49.925Z",
   "tools": {
     "node": "v24.21.0",
     "openssl": "OpenSSL 3.6.4 25 Aug 2026 (Library: OpenSSL 3.6.4 25 Aug 2026)"
   },
   "files": {
-    "chain-demo-lender.json": "fdb068dbc09e721d89faf42a29dd06c3bf6ddfae5ef9420e8ae0de6666c0eb5d",
-    "demo-lender.tsq": "0e7667bd5ca5ce700210d3e00ae8502f291da9c5cbb11435d89d1e2fe871e90f",
-    "demo-lender-digicert.tsr": "bcaf11cf1f12e14cfca4c1e396b1f0875c484f06cdacb4f999bce6c4401fbcf1",
-    "demo-lender-sectigo.tsr": "9e005f84ed5f59e3fecb9d56c80082530b08086e33c90aee91f7eb35ac87a6ec",
-    "anchor-demo-lender.json": "2dd6d9e1f96dc8fc57f7ea36a13a874920068aac647dded13054274f27b36a64",
-    "chain-demo-agency-a.json": "22d2f2c56b9da8b07c912fb86ff7cf30b462102264a268d7d0bd26754ae9d09e",
-    "demo-agency-a.tsq": "d0c94a688e6f36aca2bb71ab70fe9a3262a2e2331fc96e9babfe7699e6ec82f8",
-    "demo-agency-a-digicert.tsr": "62f875cc2c273be64baf38982ee953674acad231a4b61f175d2e8a854e31a6f5",
-    "demo-agency-a-sectigo.tsr": "5a8e6220b8a340e940f3f809554f2373eabbcd4e6b38b819e47eb682fbde6ee0",
-    "anchor-demo-agency-a.json": "8700db138b6b582d8f84514404657b45eaf48ae8d5d558c8bfa7883eb9a3e171",
-    "chain-demo-agency-b.json": "182134c8d616917488d0dbc30ea018ddd6e560d8bf88111409a501818eb33e66",
-    "demo-agency-b.tsq": "d60eab06b5c3254ac5b13a500159b5a36499a81b69e897154056e24b6720d3d9",
-    "demo-agency-b-digicert.tsr": "12c954b278dba2c461ee1f713cd235ec8762bf7b62c03455c147e321a1944e15",
-    "demo-agency-b-sectigo.tsr": "ed57e66f9e4ec8e95e095a0735052dbe3277da99ef8c0bf7ac7f13637507e470",
-    "anchor-demo-agency-b.json": "73bebedecd3d373566eafb8e98eef09a16e0478af694585a4db70f4139acb714",
+    "chain-demo-lender.json": "46a7e351efb1fbf8aa08124ec309a0b411d89aa451419c1fa97e0e16392ae3ff",
+    "demo-lender.tsq": "959eb246b11f9da2b34451fba694265e84231e8bf300639c16992294fed4248d",
+    "demo-lender-digicert.tsr": "e56486d1c826231d8cb07d052f3e8b433fb0f8642c66c6db5b81c6057e099d3a",
+    "demo-lender-sectigo.tsr": "49a0b3d1c7c733fcdb99b95eac4e52121289c9af828260bd3512780c9f626fb2",
+    "anchor-demo-lender.json": "57eaf48469aa80684d95e5bb47ca7ab19a9856f48946d1570d55e477b34c1e6c",
+    "chain-demo-agency-a.json": "dff2efdf5653a5517019f0802436b95d3d202e19987521cf9773ed65bf53f284",
+    "demo-agency-a.tsq": "1fd6c027f86f778f4538707818bcb81830ad7a2da777a5b93af16566cce67e20",
+    "demo-agency-a-digicert.tsr": "9413f6c52f89ba0f372c33b8013a52958befac70d331e8149d1f6c411a73f480",
+    "demo-agency-a-sectigo.tsr": "161803e0379c0d02b7b9b77363e817fc7aeb75e4682dbc123dae41ed4541ce86",
+    "anchor-demo-agency-a.json": "6b6e64129ac7da1c764d4f7d34c94e4bbc6286894223702a31435202efe8f03a",
+    "chain-demo-agency-b.json": "b878f9b9b56ca55643e60884c110fb5bb84c842d2f6da6d9e1219301d0116c69",
+    "demo-agency-b.tsq": "1f78a0bf9adf07d9105e54e2a377fe421c9aaaa21ee601b4b31d99eefc93234d",
+    "demo-agency-b-digicert.tsr": "2a91eb50e38b2beeea60293807559885618c618dd9b5b30f0d39b98163dc46a0",
+    "demo-agency-b-sectigo.tsr": "e1fd7408cc2a9f5f3f4467817d618d5b97cd03b5e920a38dffe31e12641544a0",
+    "anchor-demo-agency-b.json": "9afb686b07fd330efe7b7ff86a90a567a131cd62967b524073a49bfeadf7d7e3",
     "verify.sh": "8454985fdae947795d9eb70afd90112d1d4eea0479f74977a0c68a12c175f2be",
     "verify-chain.mjs": "7e4830f0e593c0af97ecddb162d6c13113d3a0bbfb881d131e9ca2595aebc8a1",
     "README.txt": "a5b323e19220182793ecd9f9a08bbcad8004881868fefc31a0fdf5659b4ed268"

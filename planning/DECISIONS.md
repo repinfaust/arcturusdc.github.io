@@ -3570,3 +3570,18 @@ changed. Hashes, links and time-stamps would not be affected.
 
 **Decision:** don't rotate any v2 signing key, and don't start a pilot, until the check chooses the secret by
 `signingKeyId` and retired secrets are kept for it.
+
+## 2026-12-26 — Orbit demo: the missed payment is corrected by manual amendment, not in a batch (D-SITE-132)
+
+The demo sent the correction in batch B42. Experian's public CAIS 2007 specification (version 16, page 15) says
+earlier monthly status codes can only be changed by manual amendment, so a credit reporting reader would find that
+wrong. The lender now asks each agency for a manual amendment (correction C17, request M42). The point of the case is
+the same: a receipt is not an outcome.
+
+- **Format:** submissions, receipts and outcomes carry either `batchRef` or `amendmentRef`, never both. Existing batch
+  records stay valid.
+- **Copy:** "Batch receipt only" is now "Receipt only", on the page, in the portfolio and in the presenter guide.
+- **Bundles rebuilt and time-stamped again, because the records changed.** One run approved by David on 26 December
+  2026: 30 requests, 15 chain heads, DigiCert and Sectigo, between 20:59:05 and 20:59:47 UTC. `verify.sh` passed on all
+  five packs (OpenSSL 3.6.4). The earlier packs still pass their own checks; they are in git history.
+- Agencies may differ. The demo's agencies are fictional, and the copy makes no claim about a real one.

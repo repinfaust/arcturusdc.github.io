@@ -11,8 +11,8 @@
     "signingKeyId": "demo-hmac-discarded",
     "previousEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
     "blockIndex": 1,
-    "signature": "09f59317777b2ff0cdc23b6a16e1c6878557c085c3ceaf8d11feaa553c5490c9",
-    "eventHash": "4a8a1833b16aa05612134f01d7c620caa00431a093a4b015e0b8867281b4a2da"
+    "signature": "d4ee0927a78181f402f942b6c977f6c9919a2da74d46f5ae96b19f5c4d1d1f73",
+    "eventHash": "d709f84c9bf90b79589858393c180481f94058a2444943576a2bb7abf4d22f86"
   },
   {
     "eventType": "AGENCY_RECEIPT",
@@ -21,13 +21,13 @@
     "occurredAt": "2026-11-06",
     "chainVersion": 2,
     "agencyId": "demo-agency-b",
-    "batchRef": "B42",
+    "amendmentRef": "M42",
     "recordRef": "B62",
-    "scope": "batch",
+    "scope": "amendment-request",
     "signingKeyId": "demo-hmac-discarded",
-    "previousEventHash": "4a8a1833b16aa05612134f01d7c620caa00431a093a4b015e0b8867281b4a2da",
+    "previousEventHash": "d709f84c9bf90b79589858393c180481f94058a2444943576a2bb7abf4d22f86",
     "blockIndex": 2,
-    "signature": "a397678cdd6c772fd3e0534d31e6bb52e9589dadbae62da3e5a0a98d9c99ea6e",
-    "eventHash": "0fc06853bac025cdc71e121f4605a6279a021891eec829eb177c76adda5b1e9e"
+    "signature": "b3e5f8ae047de270095afbacd7d2481abbcee9d31133622a6148343b9d622092",
+    "eventHash": "214fb8ebd31f9227d3d515653be425e32e55facde987cf2921514124c05b0806"
   }
 ]

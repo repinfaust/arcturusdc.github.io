@@ -6,14 +6,14 @@
     "occurredAt": "2026-11-06",
     "chainVersion": 2,
     "agencyId": "demo-agency-a",
-    "batchRef": "B42",
+    "amendmentRef": "M42",
     "recordRef": "A61",
     "itemRef": "C17",
     "outcome": "applied",
     "signingKeyId": "demo-hmac-discarded",
     "previousEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
     "blockIndex": 1,
-    "signature": "8e4711588fdab1d02b7e442282cdcb579b100bb5990f0f6a6466004cd0a0e52c",
-    "eventHash": "d93f42a8225608ebb1087a3ba8904dba15e9a4626fbda08cfea175b7c0dae629"
+    "signature": "a8964ed6e99f095bccb458fbd79d6984adb36a30147e0d2b06c700b2a6722e03",
+    "eventHash": "fdc56d87dd433541b9674c170e213b6d65f8c52cba01b29b00c9652ee03a49d3"
   }
 ]

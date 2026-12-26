@@ -105,3 +105,21 @@ test('fields from one family are refused in another', () => {
   assert.equal(validateEvidenceEvent({ ...control, caseRef: 'CF-017' }).valid, false);
   assert.equal(validateEvidenceEvent({ ...control, outcome: 'applied' }).valid, false);
 });
+
+// D-SITE-132: a correction travels in a batch or as a manual amendment request, never both or neither.
+test('submission, receipt and outcome take exactly one of batchRef and amendmentRef', () => {
+  for (const type of ['CORRECTION_SUBMITTED', 'AGENCY_RECEIPT', 'AGENCY_OUTCOME']) {
+    const { batchRef, ...rest } = VALID[type];
+    const amendment = { ...rest, amendmentRef: 'M42', ...(type === 'AGENCY_RECEIPT' ? { scope: 'amendment-request' } : {}) };
+    assert.equal(validateEvidenceEvent(VALID[type]).valid, true, `${type}: batch records stay valid`);
+    assert.equal(validateEvidenceEvent(amendment).valid, true, `${type}: ${validateEvidenceEvent(amendment).errors}`);
+    assert.equal(validateEvidenceEvent({ ...amendment, batchRef }).valid, false, `${type}: both`);
+    assert.equal(validateEvidenceEvent(rest).valid, false, `${type}: neither`);
+    assert.equal(validateEvidenceEvent({ ...amendment, amendmentRef: 'free text' }).valid, false, type);
+  }
+  for (const [scope, ref] of [['batch', { amendmentRef: 'M42' }], ['amendment-request', { batchRef: 'B42' }]]) {
+    const { batchRef: _b, scope: _s, ...rest } = VALID.AGENCY_RECEIPT;
+    assert.equal(validateEvidenceEvent({ ...rest, scope, ...ref }).valid, false, `scope ${scope} must match its reference`);
+  }
+  assert.equal(validateEvidenceEvent({ ...VALID.CUSTOMER_UPDATED, amendmentRef: 'M42' }).valid, false);
+});

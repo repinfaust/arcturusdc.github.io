@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { caseReport, assessAgency } from '../../src/lib/orbit/creditCase.js';
 
-test('batch receipts and unrelated replies never establish application', () => {
+test('receipts and unrelated replies never establish application', () => {
   const report = caseReport('receipt');
   assert.equal(report.records.length, 5);
   assert.equal(report.agencies.B, 'Unconfirmed');
@@ -83,7 +83,7 @@ test('scenario mapping: every demo event is a valid credit event with a fictiona
       for (const p of list) assert.deepEqual(validateEvidenceEvent(p), { valid: true, errors: [] }, `${key} ${p.eventId}`);
     }
     const refs = Object.values(payloads).flat().map((p) => p.recordRef).filter(Boolean);
-    for (const r of refs) assert.ok(['N12', 'B42', 'A61', 'B62', 'B71', 'B72'].includes(r), r);
+    for (const r of refs) assert.ok(['N12', 'M42', 'A61', 'B62', 'B71', 'B72'].includes(r), r);
     assert.ok(payloads[DEMO_ORGS.B].some((p) => p.eventType === 'DISPUTE_REFERRED'), `${key}: Agency B referred the dispute`);
   }
   assert.deepEqual(creditDemoEvents('missing').payloads[DEMO_ORGS.B].map((p) => p.eventType), ['DISPUTE_REFERRED']);
@@ -107,7 +107,7 @@ test('evidence status per agency matches the walkthrough for every scenario', as
   }
 });
 
-test('a batch receipt is not an item outcome', async () => {
+test('a receipt is not an item outcome', async () => {
   const bundle = demoBundle('receipt');
   const a = assessEvidence(bundle, await verifyAll(bundle));
   assert.equal(a.agencies.B.status, 'receipt-only');
@@ -323,11 +323,11 @@ test('every tamper option in all five scenarios: the verdict names the exact fie
 });
 
 // ---- Reconcile by identity, never by business fields (spec §6) ----
-test('B42 → B43 on Agency B’s receipt: "Found, reference changed", never "missing", with a matching reply and next action', async () => {
+test('M42 → M43 on Agency B’s receipt: "Found, reference changed", never "missing", with a matching reply and next action', async () => {
   const { tamperTargets, applyTamper, evidenceReply } = await import('../../src/lib/orbit/creditCase.js');
   const bundle = demoBundle('receipt');
-  const t = tamperTargets(bundle.chains).find((x) => x.orgId === DEMO_ORGS.B && x.field === 'batchRef');
-  assert.deepEqual([t.from, t.to], ['B42', 'B43']);
+  const t = tamperTargets(bundle.chains).find((x) => x.orgId === DEMO_ORGS.B && x.field === 'amendmentRef');
+  assert.deepEqual([t.from, t.to], ['M42', 'M43']);
   const chains = applyTamper(bundle.chains, t.id);
   const a = assessEvidence({ chains }, await verifyAll({ ...bundle, chains }));
   assert.equal(a.agencies.B.status, 'reference-changed');
@@ -353,7 +353,7 @@ test('every tamper option in all five scenarios: no business-field edit produces
   const { tamperTargets, applyTamper, tamperVerdict, evidenceReply, caseRecordIds } = await import('../../src/lib/orbit/creditCase.js');
   const SAYS = {
     'confirmed-by-agency': /Agency X (also )?confirmed/,
-    'receipt-only': /Agency X received our file/,
+    'receipt-only': /Agency X received our request/,
     missing: /waiting for a response from Agency X/,
     rejected: /Agency X rejected our correction/,
     contradictory: /Agency X sent two different answers/,
@@ -383,7 +383,7 @@ test('every tamper option in all five scenarios: no business-field edit produces
         assert.ok(verdict.text.includes(t.from) && verdict.text.includes(t.to), where);
       }
       // a reference edit on an agency record is the exception status, never something else
-      if (t.orgId !== DEMO_ORGS.lender && ['batchRef', 'itemRef'].includes(t.field)) {
+      if (t.orgId !== DEMO_ORGS.lender && ['amendmentRef', 'itemRef'].includes(t.field)) {
         assert.equal(a.agencies[t.orgId === DEMO_ORGS.A ? 'A' : 'B'].status, 'reference-changed', where);
       }
     }
@@ -483,4 +483,19 @@ test('page: the history lists the referral and the response; P09 is background, 
   assert.match(list, /05 Nov.*replied to Agency B’s referral/);
   assert.doesNotMatch(list, /P09/);
   assert.match(html.slice(html.indexOf('</ol>')), /Background, not on a chain[^<]*P09/);
+});
+
+// D-SITE-132: a past monthly status is corrected by manual amendment, so nothing in the case travels in a batch.
+test('the correction goes by manual amendment: no batch in any record, history line, reply or next action', async () => {
+  const { caseHistory } = await import('../../src/lib/orbit/creditCase.js');
+  for (const [scenario] of scenarios) {
+    const { payloads } = creditDemoEvents(scenario);
+    for (const e of Object.values(payloads).flat()) {
+      assert.ok(!('batchRef' in e), `${scenario} ${e.eventId}`);
+      if (['CORRECTION_SUBMITTED', 'AGENCY_RECEIPT', 'AGENCY_OUTCOME'].includes(e.eventType)) assert.equal(e.amendmentRef, 'M42', `${scenario} ${e.eventId}`);
+    }
+    assert.doesNotMatch(JSON.stringify([caseHistory(payloads), caseReport(scenario), scenarios]), /batch|B42|whole file/i, scenario);
+  }
+  const sent = caseHistory(creditDemoEvents('receipt').payloads).filter((h) => h.eventType === 'CORRECTION_SUBMITTED');
+  assert.deepEqual(sent.map((h) => h.detail), ['A', 'B'].map((a) => `The lender asked Agency ${a} for a manual amendment (correction C17, request M42).`));
 });

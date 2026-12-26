@@ -135,7 +135,7 @@ export const portfolioItems = [
     status: 'B2B concept',
     summary:
       'Reconciles each credit file correction with every agency’s reply, item by item, so a lender knows what it can tell the customer today.',
-    emphasis: 'A batch receipt is not an outcome: see which agency applied, rejected or never answered each correction.',
+    emphasis: 'A receipt is not an outcome: see which agency applied, rejected or never answered each correction.',
     proof: ['Fictional case to try', 'Records you can check yourself', 'No customer data'],
     href: '/orbit',
     secondaryLinks: [

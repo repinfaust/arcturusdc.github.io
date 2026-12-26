@@ -148,7 +148,7 @@ export const CREDIT_ENUMS = {
   reasonCode: ['reference-mismatch', 'data-format', 'duplicate', 'superseded'],
   closureCode: ['resolved-confirmed', 'resolved-partial', 'withdrawn'],
   responseCode: ['amended', 'no-change', 'information-requested'],
-  scope: ['batch'],
+  scope: ['batch', 'amendment-request'],
 };
 const CREDIT_FIELDS = {
   eventType: (v) => CREDIT_TYPES.has(v),
@@ -160,6 +160,7 @@ const CREDIT_FIELDS = {
   caseRef: str(REF),
   itemRef: str(REF),
   batchRef: str(REF),
+  amendmentRef: str(REF),
   agencyId: str(EVENT_ID),
   lenderId: str(EVENT_ID),
   disputeRef: str(REF),
@@ -167,14 +168,17 @@ const CREDIT_FIELDS = {
   ...Object.fromEntries(Object.entries(CREDIT_ENUMS).map(([k, values]) => [k, oneOf(...values)])),
 };
 const CREDIT_COMMON = ['eventType', 'orgId', 'eventId', 'occurredAt', 'chainVersion'];
+// `route`: how the correction travelled, in a batch or as a manual amendment request. Exactly one (D-SITE-132).
+const ROUTE_REFS = ['batchRef', 'amendmentRef'];
+export const routeRef = (e) => e.batchRef ?? e.amendmentRef;
 export const CREDIT_SCHEMA = {
   DISPUTE_REFERRED: { required: ['disputeRef', 'lenderId', 'agencyId'] },
   DISPUTE_RECEIVED: { required: ['caseRef', 'channel'], optional: ['disputeRef'] },
   CORRECTION_APPROVED: { required: ['caseRef', 'itemRef', 'reviewerRole'] },
-  CORRECTION_SUBMITTED: { required: ['caseRef', 'itemRef', 'batchRef', 'agencyId'] },
+  CORRECTION_SUBMITTED: { required: ['caseRef', 'itemRef', 'agencyId'], route: true },
   LENDER_RESPONDED: { required: ['caseRef', 'disputeRef', 'agencyId', 'responseCode'] },
-  AGENCY_RECEIPT: { required: ['batchRef', 'agencyId', 'scope'] },
-  AGENCY_OUTCOME: { required: ['itemRef', 'batchRef', 'agencyId', 'outcome'], optional: ['reasonCode'] },
+  AGENCY_RECEIPT: { required: ['agencyId', 'scope'], route: true },
+  AGENCY_OUTCOME: { required: ['itemRef', 'agencyId', 'outcome'], optional: ['reasonCode'], route: true },
   CUSTOMER_UPDATED: { required: ['caseRef', 'messageTemplateId'] },
   CASE_CLOSED: { required: ['caseRef', 'closureCode'] },
 };
@@ -184,13 +188,15 @@ const AGENCY_DECLARED = new Set(['DISPUTE_REFERRED', 'AGENCY_RECEIPT', 'AGENCY_O
 function validateCreditEvent(event, present) {
   const schema = CREDIT_SCHEMA[event.eventType];
   const required = [...CREDIT_COMMON, ...schema.required];
-  const allowed = new Set([...required, ...(schema.optional || []), 'recordRef']);
+  const allowed = new Set([...required, ...(schema.optional || []), ...(schema.route ? ROUTE_REFS : []), 'recordRef']);
   const errors = [];
   for (const k of present) {
     if (!allowed.has(k)) errors.push(`unknown field for ${event.eventType}: ${k}`);
     else if (!CREDIT_FIELDS[k](event[k])) errors.push(`invalid ${k}`);
   }
   for (const k of required) if (!present.includes(k)) errors.push(`missing ${k}`);
+  if (schema.route && ROUTE_REFS.filter((k) => present.includes(k)).length !== 1) errors.push('needs exactly one of batchRef and amendmentRef');
+  if (event.eventType === 'AGENCY_RECEIPT' && present.includes('batchRef') !== (event.scope === 'batch')) errors.push('scope must match the reference');
   if (AGENCY_DECLARED.has(event.eventType) && present.includes('agencyId') && event.agencyId !== event.orgId) {
     errors.push('agencyId must equal orgId: an agency declares on its own chain');
   }

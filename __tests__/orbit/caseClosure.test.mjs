@@ -11,8 +11,8 @@ const SECRET = 'x'.repeat(64);
 let n = 0;
 const ev = (orgId, eventType, fields) => ({ eventType, orgId, eventId: `ev_close_${n += 1}`, occurredAt: '2026-11-12', chainVersion: 2, ...fields });
 const close = (closureCode = 'resolved-confirmed', caseRef = 'CF-017') => ev(lender, 'CASE_CLOSED', { caseRef, closureCode });
-const outcome = (orgId, value, fields = {}) => ev(orgId, 'AGENCY_OUTCOME', { agencyId: orgId, itemRef: 'C17', batchRef: 'B42', outcome: value, ...fields });
-const submit = (agencyId, fields = {}) => ev(lender, 'CORRECTION_SUBMITTED', { caseRef: 'CF-017', itemRef: 'C17', batchRef: 'B42', agencyId, ...fields });
+const outcome = (orgId, value, fields = {}) => ev(orgId, 'AGENCY_OUTCOME', { agencyId: orgId, itemRef: 'C17', amendmentRef: 'M42', outcome: value, ...fields });
+const submit = (agencyId, fields = {}) => ev(lender, 'CORRECTION_SUBMITTED', { caseRef: 'CF-017', itemRef: 'C17', amendmentRef: 'M42', agencyId, ...fields });
 const chainsFor = (scenario) => structuredClone(creditDemoEvents(scenario).payloads);
 const tryClose = (chains, payload = close()) => linkEventV2(payload, null, SECRET, 'k1', { chains });
 
@@ -44,7 +44,7 @@ test('an agency that referred the dispute but was sent no correction is still in
 });
 
 test('an outcome counts only for the same item and submission, on the agency\'s own chain', () => {
-  for (const wrong of [outcome(B, 'applied', { itemRef: 'C18' }), outcome(B, 'applied', { batchRef: 'B43' }), outcome(A, 'applied')]) {
+  for (const wrong of [outcome(B, 'applied', { itemRef: 'C18' }), outcome(B, 'applied', { amendmentRef: 'M43' }), outcome(A, 'applied')]) {
     const chains = chainsFor('missing');
     chains[B].push(wrong);
     assert.throws(() => tryClose(chains), /demo-agency-b/);
@@ -53,9 +53,9 @@ test('an outcome counts only for the same item and submission, on the agency\'s 
 
 test('after a rejection, a new submission that is applied can be confirmed', () => {
   const chains = chainsFor('rejected');
-  chains[lender].push(submit(B, { batchRef: 'B50' }));
+  chains[lender].push(submit(B, { amendmentRef: 'M50' }));
   assert.throws(() => tryClose(chains), /demo-agency-b/);
-  chains[B].push(outcome(B, 'applied', { batchRef: 'B50' }));
+  chains[B].push(outcome(B, 'applied', { amendmentRef: 'M50' }));
   assert.equal(tryClose(chains).closureCode, 'resolved-confirmed');
 });
 
