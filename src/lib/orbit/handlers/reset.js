@@ -1,11 +1,11 @@
 /**
  * POST /api/orbit/reset - Delete the sandbox's demo data (D-SITE-046)
- * Owner-only. Before this, any signed-in user could delete any userId's events, alerts,
+ * Owner-only, and needs { confirm: 'RESET' } (D-SITE-126). Before this, any signed-in user could delete any userId's events, alerts,
  * consent state and snapshots, and the demo orgs.
  * Dependencies are injected so the handler is tested without Firebase or Next.
  */
 
-import { isOrbitOwner } from '../owner.js';
+import { isOrbitOwner, OWNER_ONLY } from '../owner.js';
 import { COLLECTION_NAMES } from '../collections.js';
 
 const DEMO_USER_ID = 'user_12345';
@@ -16,12 +16,7 @@ export function makeResetHandler({ verifySession, getDb, json }) {
   return async function POST(request) {
     try {
       const session = await verifySession(request);
-      if (!session?.authenticated) {
-        return json({ error: session?.error || 'Authentication required' }, { status: 401 });
-      }
-      if (!isOrbitOwner(session)) {
-        return json({ error: 'Only the Orbit owner can reset the sandbox' }, { status: 403 });
-      }
+      if (!isOrbitOwner(session)) return json(OWNER_ONLY, { status: 403 });
 
       const db = getDb();
       if (!db) {
@@ -29,6 +24,9 @@ export function makeResetHandler({ verifySession, getDb, json }) {
       }
 
       const body = await request.json();
+      if (body.confirm !== 'RESET') {
+        return json({ error: 'Type RESET to confirm' }, { status: 400 });
+      }
       const userId = body.userId || DEMO_USER_ID;
       if (userId !== DEMO_USER_ID) {
         return json({ error: 'Reset is limited to the shared sandbox' }, { status: 403 });

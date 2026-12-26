@@ -1,6 +1,6 @@
 /**
  * Orbit owner check (D-SITE-046)
- * Destructive and evidence routes are owner-only. A signed-in session alone is not enough:
+ * The evidence routes and the whole v1 sandbox are owner-only (D-SITE-126). A signed-in session alone is not enough:
  * verifySession accepts any account that can sign in to STEa.
  */
 
@@ -12,23 +12,14 @@ export function isOrbitOwner(session) {
   return session.user.emailVerified === true && email === ORBIT_OWNER_EMAIL;
 }
 
-/**
- * The POC sandbox's shared demo user. Every signed-in visitor to /apps/stea/orbit/poc writes to
- * and reads from this one id, so reading it exposes nothing they can't already write.
- */
-export const SANDBOX_USER_ID = 'user_12345';
+/** The whole 403 body for anyone else on the sandbox API (D-SITE-126). Says nothing about why. */
+export const OWNER_ONLY = { error: 'Not available' };
 
-/**
- * Who may read a user's ledger records (D-SITE-050): the owner, any user; anyone else signed in,
- * the sandbox user only. Before this, any signed-in account could read any userId.
- */
-export function canReadUserRecords(session, userId) {
-  if (!session?.authenticated) return false;
-  return isOrbitOwner(session) || userId === SANDBOX_USER_ID;
-}
+/** The sandbox's one fictional demo subject. */
+export const SANDBOX_USER_ID = 'user_12345';
 
 // Sandbox organisations cannot target private records, including in an owner session.
 export function canWriteUserRecords(session, org, userId) {
-  return typeof userId === 'string' && !!userId &&
-    (org?.isSandbox ? session?.authenticated && userId === SANDBOX_USER_ID : isOrbitOwner(session));
+  return typeof userId === 'string' && !!userId && isOrbitOwner(session) &&
+    (!org?.isSandbox || userId === SANDBOX_USER_ID);
 }

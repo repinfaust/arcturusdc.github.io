@@ -26,7 +26,7 @@ export const PROTECTED_ROUTES = [
   { base: '/apps/stea/filo' },
   { base: '/apps/stea/hans' },
   { base: '/apps/stea/harls' },
-  { base: '/apps/stea/orbit/poc' },
+  { base: '/apps/stea/orbit/poc', owner: true }, // D-SITE-126
   { base: '/apps/stea/orbit/AI-Act-Technical-DocumentationBundle' },
   { base: '/apps/stea/orbit/evidence', owner: true },
   { base: '/apps/stea/repinfaust', email: 'repinfaust@gmail.com', denied: 'repinfaust' },

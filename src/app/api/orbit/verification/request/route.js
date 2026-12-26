@@ -8,7 +8,7 @@ import { addLedgerEvent, getOrg } from '@/lib/orbit/db-admin';
 import { signEvent } from '@/lib/orbit/signatures';
 import { generateEventId } from '@/lib/orbit/eventTypes';
 import { verifySession } from '@/lib/orbit/auth';
-import { canWriteUserRecords } from '@/lib/orbit/owner';
+import { isOrbitOwner, OWNER_ONLY, canWriteUserRecords } from '@/lib/orbit/owner';
 import { authenticateOrg, activeKey } from '@/lib/orbit/orgAuth';
 
 // Mock verifier (PoC)
@@ -29,13 +29,8 @@ async function mockVerifier(claimId, userId) {
 export async function POST(request) {
   try {
     // Verify user session first
-    const session = await verifySession(request, 'orbit');
-    if (!session.authenticated) {
-      return NextResponse.json(
-        { error: session.error || 'Authentication required' },
-        { status: session?.status || 401 }
-      );
-    }
+    const session = await verifySession(request);
+    if (!isOrbitOwner(session)) return NextResponse.json(OWNER_ONLY, { status: 403 });
 
     // Authenticate org
     const auth = await authenticateOrg(request, getOrg);

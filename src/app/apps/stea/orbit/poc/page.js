@@ -9,6 +9,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { useTenant } from '@/contexts/TenantContext';
 
 import CreditCase from '../CreditCase';
+import ResetSandbox from './ResetSandbox';
 import { SIMULATED_VERIFIER_LABEL } from '@/lib/orbit/claims';
 
 const DEMO_USER_ID = 'user_12345';
@@ -23,6 +24,7 @@ export default function OrbitPocPage() {
   const router = useRouter();
   const { availableTenants, loading: tenantLoading } = useTenant();
   const [authLoading, setAuthLoading] = useState(true);
+  const [user, setUser] = useState(null);
   const [sandbox, setSandbox] = useState(false);
   const keys = useRef(new Map());
   const [activeTab, setActiveTab] = useState('overview');
@@ -61,6 +63,7 @@ export default function OrbitPocPage() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       if (!firebaseUser) keys.current.clear();
+      setUser(firebaseUser);
       setAuthLoading(!firebaseUser);
       if (!firebaseUser) {
         router.replace('/apps/stea?next=/apps/stea/orbit/poc');
@@ -257,6 +260,7 @@ export default function OrbitPocPage() {
         credentials: 'include',
         body: JSON.stringify({
           userId: DEMO_USER_ID,
+          confirm: 'RESET', // ResetSandbox calls this only after RESET is typed
           deleteOrgs: true, // Delete orgs too to reset signing secrets and prevent signature mismatches
         }),
       });
@@ -328,12 +332,7 @@ export default function OrbitPocPage() {
               >
                 Seed Demo Data
               </button>
-              <button
-                onClick={resetSandbox}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium"
-              >
-                Reset Sandbox
-              </button>
+              <ResetSandbox user={user} onReset={resetSandbox} />
             </div>
           </div>
         </div>

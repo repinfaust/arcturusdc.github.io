@@ -53,7 +53,7 @@ limitations and safe handling of the separate shared sandbox.
 
 ### 1. Seed Demo Data
 
-Choose Open shared sandbox in the signed-in PoC and click "Seed Demo Data" to create:
+Signed in as the owner, choose Open shared sandbox in the PoC and click "Seed Demo Data" to create:
 - 4 demo organisations (org IDs experian, shown as Agency A (Demo); challenger_bank; broker_app; healthcare_provider)
 - Demo user: `user_12345`
 
@@ -82,7 +82,7 @@ Use the "Org Sandbox" tab to:
 
 ## Authentication
 
-Writes require an existing verified STEa session and Orbit workspace access. The three organisation write routes also require these headers. API keys expire after 90 days.
+The sandbox page and every route above are owner-only, checked on the server (D-SITE-126). Anyone else gets a 404 from the page and a 403 from the API. Reset also needs `{ confirm: 'RESET' }`. The public demo at `/apps/stea/orbit` uses static files and none of these routes. The three organisation write routes also require these headers. API keys expire after 90 days.
 - `X-Orbit-Org-Id`: Organisation ID
 - `X-Orbit-Api-Key`: API key (generated on org creation)
 
@@ -96,6 +96,10 @@ Writes require an existing verified STEa session and Orbit workspace access. The
 6. Verification request → `VERIFICATION_REQUESTED` → simulated verifier → `VERIFICATION_RESPONDED`
 
 `POST /api/orbit/verify/external` is also simulated: Orbit re-checks its own signature with its own secret. No external party is involved.
+
+## Known v1 limits
+
+- Block numbers can repeat: v1 reads the latest block and then writes, without a transaction. Not fixed, because v1 is a prototype; chain v2 (`evidenceStore.js`) appends in a transaction.
 
 ## Policy Engine Rules
 

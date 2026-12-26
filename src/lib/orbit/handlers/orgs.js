@@ -9,16 +9,13 @@
 import crypto from 'crypto';
 import { publicOrgView, storedKeyFields } from '../orgKeys.js';
 import { DEMO_ORGS } from '../orgAuth.js';
-import { isOrbitOwner } from '../owner.js';
+import { isOrbitOwner, OWNER_ONLY } from '../owner.js';
 
 export function makeOrgsHandlers({ verifySession, getOrg, getAllOrgs, upsertOrg, now, toTimestamp, json }) {
-  const unauthenticated = (session) =>
-    json({ error: session?.error || 'Authentication required' }, { status: session?.status || 401 });
-
   async function POST(request) {
     try {
-      const session = await verifySession(request, 'orbit');
-      if (!session?.authenticated) return unauthenticated(session);
+      const session = await verifySession(request);
+      if (!isOrbitOwner(session)) return json(OWNER_ONLY, { status: 403 });
 
       const body = await request.json();
       const { orgId, displayName, scopes } = body;
@@ -31,16 +28,13 @@ export function makeOrgsHandlers({ verifySession, getOrg, getAllOrgs, upsertOrg,
       }
       const demo = DEMO_ORGS.includes(orgId);
       const renew = body.renew === true;
-      if ((renew && (!demo || !isOrbitOwner(session))) || (body.isSandbox === false && !isOrbitOwner(session))) {
-        return json({ error: 'Owner required' }, { status: 403 });
+      if (renew && !demo) {
+        return json({ error: 'Choose an existing demo organisation' }, { status: 400 });
       }
       const existing = await getOrg(orgId);
       if (existing && demo && !renew) {
         // Re-seeding is idempotent. It must never extend expiry or change the stored config.
         return json({ success: true, org: publicOrgView(existing) });
-      }
-      if (existing && !isOrbitOwner(session)) {
-        return json({ error: 'Owner required to update an organisation' }, { status: 403 });
       }
       if (renew && !existing?.isSandbox) {
         return json({ error: 'Choose an existing demo organisation' }, { status: 400 });
@@ -79,7 +73,7 @@ export function makeOrgsHandlers({ verifySession, getOrg, getAllOrgs, upsertOrg,
   async function GET(request) {
     try {
       const session = await verifySession(request);
-      if (!session?.authenticated) return unauthenticated(session);
+      if (!isOrbitOwner(session)) return json(OWNER_ONLY, { status: 403 });
 
       const orgId = new URL(request.url).searchParams.get('orgId');
       if (orgId) {

@@ -66,10 +66,10 @@ test('chain mode: a deleted block is caught', async () => {
   assert.equal((await POST(req({ orgId: ORG, chain: true }))).body.ok, false);
 });
 
-test('chain mode: owner only; unknown org is 404; signed out is 401', async () => {
+test('chain mode: owner only; unknown org is 404; signed out is 403', async () => {
   assert.equal((await (await setup(OTHER)).POST(req({ orgId: ORG, chain: true }))).status, 403);
   assert.equal((await (await setup(OWNER)).POST(req({ orgId: 'nope', chain: true }))).status, 404);
-  assert.equal((await (await setup({ authenticated: false })).POST(req({ orgId: ORG, chain: true }))).status, 401);
+  assert.equal((await (await setup({ authenticated: false })).POST(req({ orgId: ORG, chain: true }))).status, 403);
 });
 
 test('chain mode: an empty chain is not "verified"', async () => {
@@ -90,7 +90,7 @@ const legacy = () => {
 };
 
 test('event mode: unchanged for the POC (signature and v1 hash checks, simulated tampering)', async () => {
-  const { POST } = await setup(OTHER);
+  const { POST } = await setup(OWNER);
   const ok = await POST(req({ event: legacy() }));
   assert.equal(ok.body.results.eventSignature.verified, true);
   assert.equal(ok.body.results.hashChain.verified, true);
@@ -99,14 +99,14 @@ test('event mode: unchanged for the POC (signature and v1 hash checks, simulated
 });
 
 test('event mode: a malformed signature is "not verified", not a 500 (F3)', async () => {
-  const { POST } = await setup(OTHER);
+  const { POST } = await setup(OWNER);
   const res = await POST(req({ event: { ...legacy(), signature: 'abc' } }));
   assert.equal(res.status, 200);
   assert.equal(res.body.results.eventSignature.verified, false);
 });
 
 test('event mode: another user\'s snapshot is not looked up', async () => {
-  const { POST, snapshots } = await setup(OTHER);
+  const { POST, snapshots } = await setup(OWNER);
   snapshots.p1 = { userId: 'victim', data: { a: 1 }, snapshotHash: 'x'.repeat(64) };
   const res = await POST(req({ event: legacy(), snapshotPointer: 'p1' }));
   assert.equal(res.body.results.snapshotHash, null);

@@ -53,13 +53,6 @@ export const STEA_APP_CATALOG = [
     publicAccess: true,
   },
   {
-    key: 'orbit-poc',
-    name: 'Orbit POC',
-    description: 'Consent, lineage, and audit demonstration.',
-    group: 'Specialist tools',
-    paths: ['/apps/stea/orbit/poc'],
-  },
-  {
     key: 'orbit-ai-act',
     name: 'Orbit: AI Act Demo',
     description: 'EU AI Act technical-documentation demonstration.',
@@ -144,6 +137,12 @@ export const OWNER_ONLY_STEA_APPS = [
     paths: ['/apps/stea/repinfaust'],
     allowedEmails: ['repinfaust@gmail.com'],
   },
+  {
+    key: 'orbit-poc', // D-SITE-126
+    name: 'Orbit POC',
+    paths: ['/apps/stea/orbit/poc'],
+    allowedEmails: ['repinfaust@gmail.com'],
+  },
 ];
 
 // Translate the two combined keys briefly shipped by the mistaken catalogue.
@@ -196,7 +195,7 @@ export function isSteaAppAllowed({ appKey, tenant, userEmail, isSuperAdmin = fal
     if (!ownerOnlyApp.allowedEmails.includes(normalizedEmail)) return false;
     // Direct route access (SteaAppAccessGate passes isSuperAdmin=true for owner)
     // is always permitted for the owner. On the workspace launchpad shelf
-    // (isSuperAdmin=false), only show Repinfaust in legacy/all-app workspaces
+    // (isSuperAdmin=false), only show owner-only apps in legacy/all-app workspaces
     // or workspaces explicitly named Arcturus / Repinfaust, never inside
     // dedicated single-purpose workspaces (e.g. David Loake Career Ops).
     if (isSuperAdmin) return true;

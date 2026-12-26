@@ -35,13 +35,13 @@ test('route reset: a signed-in non-owner gets 403 and nothing is deleted', async
 test('route reset: the owner can reset', async () => {
   state.session = OWNER;
   const { POST } = await route('reset');
-  assert.equal((await POST(req({ body: {} }))).status, 200);
+  assert.equal((await POST(req({ body: { confirm: 'RESET' } }))).status, 200);
   assert.ok(state.deleted.length > 0);
 });
 
 // ---- D-SITE-047: orgs ----
 test('route orgs GET: no key, hash or secret, listed or single', async () => {
-  state.session = OTHER;
+  state.session = OWNER;
   state.orgs = [LEGACY];
   const { GET } = await route('orgs');
   const list = await GET(req({ url: 'https://x.test/api/orbit/orgs' }));
@@ -63,7 +63,7 @@ test('route orgs POST update: the existing key is neither returned nor rewritten
 });
 
 test('route orgs POST create: only a hash is stored', async () => {
-  state.session = OTHER;
+  state.session = OWNER;
   const { POST } = await route('orgs');
   const res = await POST(req({ body: { orgId: 'fresh', displayName: 'Fresh' } }));
   assert.equal(res.status, 200);
@@ -79,43 +79,17 @@ const READS = [
   ['snapshots', 'latestSnapshot', (u) => `https://x.test/api/orbit/snapshots?userId=${u}&orgId=o1`],
 ];
 
-for (const [path, what, url] of READS) {
-  test(`route ${path} GET: a non-owner can't read another user's records`, async () => {
-    state.session = OTHER;
-    const { GET } = await route(path);
-    const res = await GET(req({ url: url('victim') }));
-    assert.equal(res.status, 403);
-    assert.deepEqual(state.reads.filter(([w]) => w === what), []);
-  });
-
-  test(`route ${path} GET: a non-owner can still read the shared sandbox user`, async () => {
-    state.session = OTHER;
-    const { GET } = await route(path);
-    assert.equal((await GET(req({ url: url(SANDBOX_USER) }))).status, 200);
-  });
-
+for (const [path, , url] of READS) {
   test(`route ${path} GET: the owner can read any user`, async () => {
     state.session = OWNER;
     const { GET } = await route(path);
-    assert.equal((await GET(req({ url: url('victim') }))).status, 200);
+    for (const user of ['anyone', SANDBOX_USER]) assert.equal((await GET(req({ url: url(user) }))).status, 200);
   });
 }
 
-test('route snapshots GET by pointer: another user\'s snapshot reads as not found', async () => {
-  state.session = OTHER;
-  const fake = await import('./fakes/db-admin.mjs');
-  fake.setSnapshot({ id: 'p1', userId: 'victim', data: { x: 1 } });
-  const { GET } = await route('snapshots');
-  const res = await GET(req({ url: 'https://x.test/api/orbit/snapshots?snapshotPointer=p1' }));
-  assert.equal(res.status, 404);
-  assert.ok(!JSON.stringify(res.body).includes('victim'));
-  state.session = OWNER;
-  assert.equal((await GET(req({ url: 'https://x.test/api/orbit/snapshots?snapshotPointer=p1' }))).status, 200);
-});
-
 // ---- D-SITE-102: the "external" verifier is Orbit checking its own signature ----
 test('route verify/external: labelled simulated, never presented as an external party', async () => {
-  state.session = OTHER;
+  state.session = OWNER;
   state.orgs = [{ orgId: 'o1', signingSecret: 's3cret' }];
   const { POST } = await route('verify/external');
   const res = await POST(req({ body: { event: { orgId: 'o1', eventId: 'e1', eventType: 'CONSENT_GRANTED', signature: 'x' } } }));

@@ -42,8 +42,8 @@ Older technical prototype (v1): shared demo data and Orbit-only checks, not the 
 above. The public page doesn't link to it (D-SITE-124). Don't show it in a buyer walkthrough.
 
 **/apps/stea/orbit/poc** opens on the same credit case. **Open shared sandbox** switches to
-the existing v1 Firestore dashboard. It requires the existing STEa session and workspace membership. All sandbox participants can
-read the same demo subject. Never enter personal records, customer identifiers or
+the existing v1 Firestore dashboard. The page and its API are owner-only (D-SITE-126): anyone
+else gets a 404 or a 403. Never enter personal records, customer identifiers or
 production credentials. Keep the API console closed during presentations.
 
 - **Seed Demo Data** creates missing demo organisations. Re-seeding an existing one
@@ -58,6 +58,8 @@ production credentials. Keep the API console closed during presentations.
 - The mock verifier uses the Agency A (Demo) organisation (org ID `experian`). Its key must also be current.
   An existing active key can be entered directly in the password field. The UI has
   no credential recovery feature. Do not use Reset Sandbox for credential renewal.
+- **Reset Sandbox** deletes every sandbox record and the demo organisations. It asks for
+  RESET to be typed, and the server checks that too.
 - The legacy summary is an unverified export of the display. HMAC-SHA256 is a
   message authentication code. The v1 format excludes links and does not fully
   cover nested fields. Two expected test failures document these limits. Policy

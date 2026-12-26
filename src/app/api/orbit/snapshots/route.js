@@ -10,7 +10,7 @@ import { createSnapshot, getSnapshot, getLatestSnapshot, addLedgerEvent, getOrg 
 import { hashSnapshot, signEvent } from '@/lib/orbit/signatures';
 import { generateEventId } from '@/lib/orbit/eventTypes';
 import { verifySession } from '@/lib/orbit/auth';
-import { canReadUserRecords, canWriteUserRecords } from '@/lib/orbit/owner';
+import { isOrbitOwner, OWNER_ONLY, canWriteUserRecords } from '@/lib/orbit/owner';
 import { authenticateOrg } from '@/lib/orbit/orgAuth';
 
 export const dynamic = 'force-dynamic';
@@ -18,13 +18,8 @@ export const dynamic = 'force-dynamic';
 export async function POST(request) {
   try {
     // Verify user session first
-    const session = await verifySession(request, 'orbit');
-    if (!session.authenticated) {
-      return NextResponse.json(
-        { error: session.error || 'Authentication required' },
-        { status: session?.status || 401 }
-      );
-    }
+    const session = await verifySession(request);
+    if (!isOrbitOwner(session)) return NextResponse.json(OWNER_ONLY, { status: 403 });
 
     // Authenticate org
     const auth = await authenticateOrg(request, getOrg);
@@ -114,12 +109,7 @@ export async function GET(request) {
   try {
     // Verify session
     const session = await verifySession(request);
-    if (!session.authenticated) {
-      return NextResponse.json(
-        { error: session.error || 'Authentication required' },
-        { status: 401 }
-      );
-    }
+    if (!isOrbitOwner(session)) return NextResponse.json(OWNER_ONLY, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const snapshotPointer = searchParams.get('snapshotPointer');
@@ -128,17 +118,13 @@ export async function GET(request) {
 
     if (snapshotPointer) {
       const snapshot = await getSnapshot(snapshotPointer);
-      // Not found and not permitted look the same, so a pointer can't be probed (D-SITE-050).
-      if (!snapshot || !canReadUserRecords(session, snapshot.userId)) {
+      if (!snapshot) {
         return NextResponse.json({ error: 'Snapshot not found' }, { status: 404 });
       }
       return NextResponse.json({ snapshot });
     }
 
     if (userId && orgId) {
-      if (!canReadUserRecords(session, userId)) {
-        return NextResponse.json({ error: 'Not permitted to read this user' }, { status: 403 });
-      }
       const snapshot = await getLatestSnapshot(userId, orgId);
       if (!snapshot) {
         return NextResponse.json({ error: 'Snapshot not found' }, { status: 404 });

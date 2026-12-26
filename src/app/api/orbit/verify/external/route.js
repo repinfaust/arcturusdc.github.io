@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 import { getOrg } from '@/lib/orbit/db-admin';
 import { verifyEventSignature, hashEvent } from '@/lib/orbit/signatures';
 import { verifySession } from '@/lib/orbit/auth';
+import { isOrbitOwner, OWNER_ONLY } from '@/lib/orbit/owner';
 import crypto from 'crypto';
 import { SIMULATED_VERIFIER_LABEL } from '@/lib/orbit/claims';
 
@@ -16,12 +17,7 @@ export async function POST(request) {
   try {
     // Verify session
     const session = await verifySession(request);
-    if (!session.authenticated) {
-      return NextResponse.json(
-        { error: session.error || 'Authentication required' },
-        { status: 401 }
-      );
-    }
+    if (!isOrbitOwner(session)) return NextResponse.json(OWNER_ONLY, { status: 403 });
 
     const body = await request.json();
     const { event } = body;

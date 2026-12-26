@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { isOrbitOwner, ORBIT_OWNER_EMAIL, canReadUserRecords, SANDBOX_USER_ID } from '../../src/lib/orbit/owner.js';
+import { isOrbitOwner, ORBIT_OWNER_EMAIL } from '../../src/lib/orbit/owner.js';
 import { hashApiKey, apiKeyMatches, publicOrgView, storedKeyFields } from '../../src/lib/orbit/orgKeys.js';
 import { authenticateOrg } from '../../src/lib/orbit/orgAuth.js';
 import { makeResetHandler } from '../../src/lib/orbit/handlers/reset.js';
@@ -34,14 +34,6 @@ test('owner: only the verified owner email passes', () => {
   assert.equal(isOrbitOwner(null), false);
 });
 
-test('reads: owner reads anyone; others only the sandbox user; signed out nobody', () => {
-  assert.equal(canReadUserRecords(owner, 'victim'), true);
-  assert.equal(canReadUserRecords(other, 'victim'), false);
-  assert.equal(canReadUserRecords(other, SANDBOX_USER_ID), true);
-  assert.equal(canReadUserRecords({ authenticated: false }, SANDBOX_USER_ID), false);
-  assert.equal(canReadUserRecords(other, undefined), false);
-});
-
 // ---- (a) reset ----
 function fakeDb() {
   const deleted = [];
@@ -62,17 +54,21 @@ test('reset: a signed-in non-owner is refused and nothing is deleted', async () 
   assert.deepEqual(f.deleted, []);
 });
 
-test('reset: signed out is 401 and nothing is deleted', async () => {
+test('reset: signed out is refused and nothing is deleted', async () => {
   const f = fakeDb();
   const POST = makeResetHandler({ verifySession: async () => ({ authenticated: false }), getDb: () => f.db, json });
-  assert.equal((await POST(req())).status, 401);
+  assert.equal((await POST(req())).status, 403);
   assert.deepEqual(f.deleted, []);
 });
 
 test('reset: the owner can reset, and the error body carries no internals', async () => {
   const f = fakeDb();
   const POST = makeResetHandler({ verifySession: async () => owner, getDb: () => f.db, json });
-  const res = await POST(req({ body: {} }));
+  for (const confirm of [undefined, '', 'reset', 'RESET ', true]) {
+    assert.equal((await POST(req({ body: { confirm } }))).status, 400, `confirm: ${confirm}`);
+  }
+  assert.deepEqual(f.deleted, [], 'nothing is deleted without the typed confirmation');
+  const res = await POST(req({ body: { confirm: 'RESET' } }));
   assert.equal(res.status, 200);
   assert.ok(f.deleted.length > 0);
   const broken = makeResetHandler({ verifySession: async () => owner, getDb: () => { throw new Error('secret detail'); }, json });
@@ -149,7 +145,7 @@ test('K3: publicOrgView drops every credential field', () => {
 
 test('K3: GET /api/orbit/orgs returns no key, hash or secret, listed or single', async () => {
   const { GET } = makeOrgsHandlers({
-    verifySession: async () => other, getOrg: async () => stored, getAllOrgs: async () => [stored],
+    verifySession: async () => owner, getOrg: async () => stored, getAllOrgs: async () => [stored],
     upsertOrg: async () => 'doc1', now: () => new Date(0), toTimestamp: (d) => d, json,
   });
   const list = await GET(req());
@@ -163,7 +159,7 @@ test('K3: GET /api/orbit/orgs returns no key, hash or secret, listed or single',
 test('K1/K5: creating an org stores only the hash and shows the key once', async () => {
   let written;
   const { POST } = makeOrgsHandlers({
-    verifySession: async () => other, getOrg: async () => null, getAllOrgs: async () => [],
+    verifySession: async () => owner, getOrg: async () => null, getAllOrgs: async () => [],
     upsertOrg: async (d) => { written = d; return 'doc1'; }, now: () => new Date(0), toTimestamp: (d) => d, json,
   });
   const res = await POST(req({ body: { orgId: 'fresh', displayName: 'Fresh' } }));
@@ -188,7 +184,7 @@ test('K5: updating an existing org never returns or rewrites its credentials', a
 
 test('orgs: errors carry no internals', async () => {
   const { GET } = makeOrgsHandlers({
-    verifySession: async () => other, getOrg: async () => null, getAllOrgs: async () => { throw new Error('secret detail'); },
+    verifySession: async () => owner, getOrg: async () => null, getAllOrgs: async () => { throw new Error('secret detail'); },
     upsertOrg: async () => 'x', now: () => new Date(0), toTimestamp: (d) => d, json,
   });
   const res = await GET(req());

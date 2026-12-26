@@ -3490,3 +3490,20 @@ scenario. The test loader compiles the page's JSX with the existing TypeScript d
   `src/data/portfolio.js` and `src/app/capabilities/page.js` as well.
 - **Runner:** `scripts/orbit/run-tests.mjs` (D-SITE-122) is now `scripts/run-node-tests.mjs <suite>`. `test:orbit`,
   `test:catalogue` and `test:mandrake-deletion` all use it, so each fails loudly on a Node older than `.nvmrc`.
+
+## 2026-12-26 — Orbit: the v1 sandbox is owner-only (D-SITE-126)
+
+Access restricted to the owner after an internal review. This replaces the shared access in D-SITE-050 and
+D-SITE-101.
+
+- **Page:** `/apps/stea/orbit/poc` uses the evidence page's owner gate, so a signed-in non-owner gets the
+  not-found screen and nothing of the sandbox. As on the evidence page, the HTTP status is 200, because the STEa
+  layout has started streaming before the gate runs. A request with no session is sent to sign-in by the middleware, as on the evidence page. Its app tile is
+  offered to the owner only and can no longer be assigned to a workspace.
+- **API:** every `/api/orbit/*` route the sandbox uses checks the verified owner first, before reading the body or
+  any record. Everyone else, signed in or not, gets the same 403. `sandboxOwner.test.mjs` finds the routes from
+  the folder, so a new one without the check fails. The AI documentation routes keep their own check.
+- **Reset:** the button is shown to the owner only and needs RESET typed exactly. The server refuses a reset
+  without it.
+- **The public demo is unaffected:** it reads static files and calls none of these routes, which is tested.
+- Repeating block numbers stay a documented v1 limit (`src/lib/orbit/README.md`).

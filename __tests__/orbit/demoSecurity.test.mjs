@@ -13,7 +13,7 @@ const org = { orgId: 'experian', ...storedKeyFields('test'), signingSecret: 'x'.
   keyExpiresAt: new Date(Date.now()+600000), isSandbox: true, signingKeyId: 'sandbox-v2' };
 beforeEach(() => {
   state.reset();
-  state.session = {authenticated:true,user:{uid:'user1'}};
+  state.session = {authenticated:true,user:{uid:'user1',email:'repinfaust@gmail.com',emailVerified:true}};
   state.orgs = [org];
 });
 
@@ -64,10 +64,12 @@ test('only owner can update config or replace a demo key, prior events remain re
   event.signature = signEvent(event, org.signingSecret);
   const renew = () => POST(req({ orgId:org.orgId,displayName:'Demo',renew:true }));
   state.orgs.push({...org,orgId:'other'});
+  const owner = state.session.user;
+  state.session.user = {uid:'user2',email:'person@example.test',emailVerified:true};
   assert.equal((await POST(req({orgId:'other',displayName:'Renamed'}))).status,403);
   assert.equal((await renew()).status,403);
   assert.equal(state.upserts.length,0);
-  state.session.user = {email:'repinfaust@gmail.com',emailVerified:true};
+  state.session.user = owner;
   const result = await renew();
   assert.equal(result.status,200);
   const updated = {...org, ...state.upserts[0]};

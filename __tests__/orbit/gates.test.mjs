@@ -52,11 +52,14 @@ test('gateDecision: the Repinfaust route needs the owner email', () => {
   assert.deepEqual(gateDecision(OUT, rule).redirect, '/apps/stea?next=%2Fapps%2Fstea%2Frepinfaust');
 });
 
-test('gateDecision: the Orbit evidence route is a 404 for anyone but the owner', () => {
-  const rule = PROTECTED_ROUTES.find((r) => r.base === '/apps/stea/orbit/evidence');
-  assert.deepEqual(gateDecision(OTHER, rule), { notFound: true });
-  assert.deepEqual(gateDecision(OUT, rule), { notFound: true });
-  assert.deepEqual(gateDecision(OWNER, rule), { allow: true });
+test('gateDecision: the Orbit evidence and sandbox routes are a 404 for anyone but the owner', () => {
+  for (const base of ['/apps/stea/orbit/evidence', '/apps/stea/orbit/poc']) {
+    const rule = PROTECTED_ROUTES.find((r) => r.base === base);
+    assert.deepEqual(gateDecision(OTHER, rule), { notFound: true }, base);
+    assert.deepEqual(gateDecision(OUT, rule), { notFound: true }, base);
+    assert.deepEqual(gateDecision({ ...OWNER, user: { ...OWNER.user, emailVerified: false } }, rule), { notFound: true }, base);
+    assert.deepEqual(gateDecision(OWNER, rule), { allow: true }, base);
+  }
 });
 
 test('the root middleware.js is gone; src/middleware.js is edge-safe', () => {

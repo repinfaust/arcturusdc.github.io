@@ -13,7 +13,6 @@ const APP_ICONS = {
   ruby: '📕',
   'automated-tests': '✓',
   'explore-stea': '◫',
-  'orbit-poc': '◎',
   'orbit-ai-act': '◇',
   'art-atlas': '✧',
   career: '◈',
