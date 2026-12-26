@@ -49,7 +49,7 @@ export default function OrbitPage() {
       <section className={s.band} aria-labelledby="who-heading">
         <h2 id="who-heading">Who it’s for</h2>
         <div className={s.roles}>
-          <div><h3>Credit reporting</h3><p>Exceptions by item, not by batch. See which agency applied, rejected or never answered each correction.</p></div>
+          <div><h3>Credit reporting</h3><p>Exceptions, correction by correction. See which agency applied, rejected or never answered each correction.</p></div>
           <div><h3>Complaints and customer operations</h3><p>What you can tell the customer today, and what you still need to check before you promise an outcome.</p></div>
           <div><h3>Risk and compliance</h3><p>A record of each referral, response and agency reply to put in front of an internal audit or a complaint review.</p></div>
         </div>
@@ -57,7 +57,7 @@ export default function OrbitPage() {
 
       <section className={s.band} aria-labelledby="engagement-heading">
         <h2 id="engagement-heading">How an engagement works</h2>
-        <p>A fixed-price operational evidence review. We work through your correction process with fictional cases like CF-017 and show where an item-level outcome is missing, contradicted or covered only by a batch receipt. No integration and no customer data.</p>
+        <p>A fixed-price operational evidence review. We work through your correction process with fictional cases like CF-017 and show where an item-level outcome is missing, contradicted or covered only by a receipt. No integration and no customer data.</p>
       </section>
 
       <section className={s.band} aria-labelledby="reg-heading">

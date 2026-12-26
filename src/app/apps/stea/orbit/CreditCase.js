@@ -11,7 +11,7 @@ import s from './orbit.module.css';
 
 const STATUS = {
   'confirmed-by-agency': '✓ Confirmed by the agency',
-  'receipt-only': '○ Batch receipt only',
+  'receipt-only': '○ Receipt only',
   missing: '○ No record from the agency',
   rejected: '✗ Rejected by the agency',
   contradictory: '! Contradictory replies',

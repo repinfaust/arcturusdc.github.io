@@ -7,12 +7,14 @@ for each presentation. The exercise keeps selections in component state and only
 creates a local file if the user asks to download one.
 
 1. Ask a complaints handler and a reporting colleague what they would tell the caller.
-   Start with **Batch receipt only**. The lender corrected its record and sent C17 to
-   both agencies. Agency A confirmed application. Agency B acknowledged batch B42.
+   Start with **Receipt only**. The lender corrected its own record and asked both agencies for a
+   manual amendment (C17, request M42). Agency A confirmed application. Agency B acknowledged the request.
+   If asked why it isn't in the monthly file: one agency's public file specification says earlier
+   monthly status codes can only be changed by manual amendment (source in D-SITE-132). Don't assume every agency works the same way.
 2. Select **Reveal case assessment**. Ask which record could settle the remaining
-   question. A file receipt leaves the individual outcome unknown.
+   question. A receipt leaves the outcome unknown.
 3. Try **No response**, **Correction rejected**, then **Conflicting replies**. Ask who
-   would chase each exception. Neither silence nor a batch receipt implies rejection.
+   would chase each exception. Neither silence nor a receipt implies rejection.
 4. Select **Correction applied**. Both agencies now confirm C17. What the customer
    can see on a refreshed report remains unknown.
 5. Point to each agency's status and record integrity. Then the response clock: Agency

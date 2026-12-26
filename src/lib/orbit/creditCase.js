@@ -2,15 +2,15 @@
 const original = [
   { date: '02 Nov', source: 'Account history', detail: 'Payment posted by the due date. The account still shows a missed payment.', ref: 'P09' },
   { date: '04 Nov', source: 'Case notes', detail: 'A reviewer approved the correction. The lender updated its own record.', ref: 'N12' },
-  { date: '05 Nov', source: 'Reporting log', detail: 'The lender sent correction C17 to both agencies in batch B42.', ref: 'B42', item: 'C17' },
+  { date: '05 Nov', source: 'Amendment log', detail: 'The lender asked both agencies for a manual amendment (correction C17, request M42).', ref: 'M42', item: 'C17' },
   { date: '06 Nov', source: 'Agency A', agency: 'A', item: 'C17', outcome: 'Applied', detail: 'Agency A confirmed it applied correction C17.', ref: 'A61' },
 ];
-const receipt = { date: '06 Nov', source: 'Agency B', agency: 'B', detail: 'Agency B acknowledged delivery of batch B42. The receipt covers the whole file.', ref: 'B62' };
+const receipt = { date: '06 Nov', source: 'Agency B', agency: 'B', detail: 'Agency B acknowledged amendment request M42. The receipt doesn’t say whether the change was made.', ref: 'B62' };
 const applied = { date: '07 Nov', source: 'Agency B', agency: 'B', item: 'C17', outcome: 'Applied', detail: 'Agency B confirmed it applied correction C17.', ref: 'B71' };
 const rejected = { date: '07 Nov', source: 'Agency B', agency: 'B', item: 'C17', outcome: 'Rejected', detail: 'Agency B reported a reference mismatch and rejected C17.', ref: 'B72' };
 
 export const scenarios = [
-  ['receipt', 'Batch receipt only', [receipt]],
+  ['receipt', 'Receipt only', [receipt]],
   ['missing', 'No response', []],
   ['applied', 'Correction applied', [receipt, applied]],
   ['rejected', 'Correction rejected', [receipt, rejected]],
@@ -32,9 +32,9 @@ export function caseReport(scenario) {
   const [reply, next] = {
     Unconfirmed: [
       records.includes(receipt)
-        ? 'Agency B received our file. We still need to check what happened to your entry.'
+        ? 'Agency B received our request. We still need to check what happened to your entry.'
         : 'We’re waiting for a response from Agency B about your entry.',
-      'Ask credit reporting to trace C17 in batch B42 and agree an update date with the customer.',
+      'Ask credit reporting to trace C17 in amendment request M42 and agree an update date with the customer.',
     ],
     Applied: ['Agency B also confirmed the correction. We haven’t checked what appears on your reports yet.',
       'Ask the handler to check the next report refresh before confirming what the customer can see.'],
@@ -64,15 +64,15 @@ export const RESPONSE_WINDOW = { days: 14, label: 'proposed in FCA CP26/7; final
 const DISPUTE_REF = 'R30';
 
 const ITEM = 'C17';
-const BATCH = 'B42';
+const AMENDMENT = 'M42'; // a past monthly status needs a manual amendment, not a batch (D-SITE-132)
 const MONTHS = { Nov: '11' };
 const isoDate = (d) => { const [day, mon] = d.split(' '); return `2026-${MONTHS[mon]}-${day.padStart(2, '0')}`; };
 const eventId = (orgId, n) => `ev_cf017_${orgId.replace(/-/g, '_')}_${String(n).padStart(2, '0')}`;
 
 function agencyEvent(record, n) {
   const orgId = DEMO_ORGS[record.agency];
-  const common = { orgId, eventId: eventId(orgId, n), occurredAt: isoDate(record.date), chainVersion: 2, agencyId: orgId, batchRef: BATCH, recordRef: record.ref };
-  if (!record.outcome) return { eventType: 'AGENCY_RECEIPT', ...common, scope: 'batch' };
+  const common = { orgId, eventId: eventId(orgId, n), occurredAt: isoDate(record.date), chainVersion: 2, agencyId: orgId, amendmentRef: AMENDMENT, recordRef: record.ref };
+  if (!record.outcome) return { eventType: 'AGENCY_RECEIPT', ...common, scope: 'amendment-request' };
   const outcome = record.outcome.toLowerCase();
   return { eventType: 'AGENCY_OUTCOME', ...common, itemRef: ITEM, outcome, ...(outcome === 'rejected' ? { reasonCode: 'reference-mismatch' } : {}) };
 }
@@ -91,7 +91,7 @@ export function creditDemoEvents(scenario) {
     [lender]: [
       { eventType: 'DISPUTE_RECEIVED', ...base(1, '2026-10-30'), channel: 'agency-referral', disputeRef: DISPUTE_REF },
       { eventType: 'CORRECTION_APPROVED', ...base(2, isoDate(approval.date)), itemRef: ITEM, reviewerRole: 'complaints-handler', recordRef: approval.ref },
-      ...['A', 'B'].map((agency, i) => ({ eventType: 'CORRECTION_SUBMITTED', ...base(3 + i, isoDate(submission.date)), itemRef: ITEM, batchRef: BATCH, agencyId: DEMO_ORGS[agency], recordRef: submission.ref })),
+      ...['A', 'B'].map((agency, i) => ({ eventType: 'CORRECTION_SUBMITTED', ...base(3 + i, isoDate(submission.date)), itemRef: ITEM, amendmentRef: AMENDMENT, agencyId: DEMO_ORGS[agency], recordRef: submission.ref })),
       { eventType: 'LENDER_RESPONDED', ...base(5, isoDate(submission.date)), disputeRef: DISPUTE_REF, agencyId: B, responseCode: 'amended' },
     ],
     [DEMO_ORGS.A]: [agencyEvent(agencyA, 1)],
@@ -110,9 +110,9 @@ const HISTORY = {
   DISPUTE_REFERRED: (e) => [e.disputeRef, `${name(e.agencyId)} referred the customer’s dispute to the lender.`],
   DISPUTE_RECEIVED: (e) => [e.disputeRef, `The lender received the dispute by ${e.channel === 'agency-referral' ? 'agency referral' : e.channel}.`],
   CORRECTION_APPROVED: (e) => [e.recordRef, `A reviewer (${e.reviewerRole.replace(/-/g, ' ')}) approved correction ${e.itemRef}.`],
-  CORRECTION_SUBMITTED: (e) => [e.recordRef, `The lender sent correction ${e.itemRef} to ${name(e.agencyId)} in batch ${e.batchRef}.`],
+  CORRECTION_SUBMITTED: (e) => [e.recordRef, `The lender asked ${name(e.agencyId)} for a manual amendment (correction ${e.itemRef}, request ${e.amendmentRef}).`],
   LENDER_RESPONDED: (e) => [e.disputeRef, `The lender replied to ${name(e.agencyId)}’s referral: ${RESPONSE_LABELS[e.responseCode] ?? e.responseCode}.`],
-  AGENCY_RECEIPT: (e) => [e.recordRef, `${name(e.agencyId)} acknowledged delivery of batch ${e.batchRef}. The receipt covers the whole file.`],
+  AGENCY_RECEIPT: (e) => [e.recordRef, `${name(e.agencyId)} acknowledged amendment request ${e.amendmentRef}. The receipt doesn’t say whether the change was made.`],
   AGENCY_OUTCOME: (e) => [e.recordRef, e.outcome === 'applied' ? `${name(e.agencyId)} confirmed it applied correction ${e.itemRef}.`
     : `${name(e.agencyId)} ${e.reasonCode ? `reported ${REASONS[e.reasonCode] ?? e.reasonCode} and ` : ''}rejected correction ${e.itemRef}.`],
 };
@@ -131,7 +131,7 @@ export function caseHistory(chains, verifications = {}) {
 }
 
 // Identity (spec §6): a record belongs to this case by its record ID and its place in its organisation's
-// chain, never by batch or item reference. References only confirm a match.
+// chain, never by amendment or item reference. References only confirm a match.
 const CASE_ID_PREFIX = `ev_${CASE_REF.toLowerCase().replace(/-/g, '')}_`;
 const CASE_RECORD_TYPES = new Set(['AGENCY_RECEIPT', 'AGENCY_OUTCOME']);
 /** IDs of the agency receipts and outcomes in a chain that belong to this case, in chain order. */
@@ -139,8 +139,8 @@ export function caseRecordIds(events) {
   return events.filter((e) => CASE_RECORD_TYPES.has(e.eventType) && typeof e.eventId === 'string' && e.eventId.startsWith(CASE_ID_PREFIX)).map((e) => e.eventId);
 }
 const referenceMatches = (e) => (e.eventType === 'AGENCY_RECEIPT'
-  ? e.batchRef === BATCH && e.scope === 'batch'
-  : e.itemRef === ITEM && e.batchRef === BATCH);
+  ? e.amendmentRef === AMENDMENT && e.scope === 'amendment-request'
+  : e.itemRef === ITEM && e.amendmentRef === AMENDMENT);
 
 const DAY_MS = 86_400_000;
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
@@ -212,7 +212,7 @@ export function assessEvidence({ chains }, verifications) {
     const outcomeEvents = own.filter((e) => e.eventType === 'AGENCY_OUTCOME' && e.itemRef === ITEM);
     const outcomes = outcomeEvents
       .map((e) => ({ outcome: e.outcome, reasonCode: e.reasonCode ?? null, occurredAt: e.occurredAt, recordRef: e.recordRef ?? null, blockIndex: e.blockIndex, integrity: blockOf(orgId, e) }));
-    const receiptEvent = own.find((e) => e.eventType === 'AGENCY_RECEIPT' && e.batchRef === BATCH && e.scope === 'batch');
+    const receiptEvent = own.find((e) => e.eventType === 'AGENCY_RECEIPT' && e.amendmentRef === AMENDMENT && e.scope === 'amendment-request');
     const receipt = receiptEvent ? { occurredAt: receiptEvent.occurredAt, recordRef: receiptEvent.recordRef ?? null, blockIndex: receiptEvent.blockIndex, integrity: blockOf(orgId, receiptEvent) } : null;
     const distinct = new Set(outcomes.map((o) => o.outcome));
     const status = caseRecords.length === 0 ? 'missing'
@@ -236,8 +236,8 @@ export function assessEvidence({ chains }, verifications) {
       outcomes,
       receipt,
       submitted: !!submission,
-      submissionReferenceChanged: !!submission && (submission.itemRef !== ITEM || submission.batchRef !== BATCH),
-      mismatched: mismatched.map((e) => ({ recordRef: e.recordRef ?? null, blockIndex: e.blockIndex, batchRef: e.batchRef, itemRef: e.itemRef ?? null })),
+      submissionReferenceChanged: !!submission && (submission.itemRef !== ITEM || submission.amendmentRef !== AMENDMENT),
+      mismatched: mismatched.map((e) => ({ recordRef: e.recordRef ?? null, blockIndex: e.blockIndex, amendmentRef: e.amendmentRef, itemRef: e.itemRef ?? null })),
       outcomeTiming: submission ? { from: submission.occurredAt, to, elapsed: daysBetween(submission.occurredAt, to), open: outcomes.length === 0 } : null,
     };
   }
@@ -247,7 +247,7 @@ export function assessEvidence({ chains }, verifications) {
 /* Tamper exercise (D-SITE-104): predefined one-field edits, made in memory on a copy. */
 const EDITS = {
   AGENCY_OUTCOME: (e) => ({ field: 'outcome', to: e.outcome === 'applied' ? 'rejected' : 'applied' }),
-  AGENCY_RECEIPT: () => ({ field: 'batchRef', to: 'B43' }),
+  AGENCY_RECEIPT: () => ({ field: 'amendmentRef', to: 'M43' }),
   CORRECTION_SUBMITTED: () => ({ field: 'itemRef', to: 'C18' }),
   CORRECTION_APPROVED: () => ({ field: 'reviewerRole', to: 'team-lead' }),
   DISPUTE_RECEIVED: () => ({ field: 'channel', to: 'phone' }),
@@ -278,7 +278,7 @@ export function applyTamper(chains, targetId) {
    caught, built from the actual edit and the actual browser check. */
 export const FIELD_LABELS = {
   outcome: 'the outcome',
-  batchRef: 'the batch reference',
+  amendmentRef: 'the amendment reference',
   itemRef: 'the item reference',
   reviewerRole: 'the reviewer role',
   channel: 'the channel',
@@ -318,7 +318,7 @@ function agencySentence(agency, status, alsoConfirmed) {
   return {
     'confirmed-by-agency': agency === 'A' ? 'Agency A confirmed the change.'
       : `Agency ${agency} ${alsoConfirmed ? 'also ' : ''}confirmed the correction. We haven’t checked what appears on your reports yet.`,
-    'receipt-only': `Agency ${agency} received our file. We still need to check what happened to your entry.`,
+    'receipt-only': `Agency ${agency} received our request. We still need to check what happened to your entry.`,
     missing: `We’re waiting for a response from Agency ${agency} about your entry.`,
     rejected: `Agency ${agency} rejected our correction. We need to check the reference and send it again.`,
     contradictory: `Agency ${agency} sent two different answers about your entry. We need to check which one is current.`,
@@ -327,8 +327,8 @@ function agencySentence(agency, status, alsoConfirmed) {
 }
 function agencyAction(agency, a) {
   return {
-    'receipt-only': 'Ask credit reporting to trace C17 in batch B42 and agree an update date with the customer.',
-    missing: 'Ask credit reporting to trace C17 in batch B42 and agree an update date with the customer.',
+    'receipt-only': 'Ask credit reporting to trace C17 in amendment request M42 and agree an update date with the customer.',
+    missing: 'Ask credit reporting to trace C17 in amendment request M42 and agree an update date with the customer.',
     rejected: 'Credit reporting should check the account reference, resubmit and obtain an outcome for the new entry.',
     contradictory: `Escalate ${a.outcomes.map((o) => o.recordRef).join(' and ')} to the reporting lead. Request a definitive response before closing the case.`,
     'reference-changed': `Check the record’s reference with Agency ${agency} before relying on it.`,

@@ -1,3 +1,5 @@
+import { routeRef } from './eventTypes.js';
+
 /**
  * When a credit case may be closed as `resolved-confirmed` (D-SITE-130).
  *
@@ -15,9 +17,9 @@ export function confirmedClosureErrors(payload, chains) {
   for (const agencyId of new Set(own.map((e) => e.agencyId).filter(Boolean))) {
     const latest = new Map(submissions.filter((s) => s.agencyId === agencyId).map((s) => [s.itemRef, s]));
     if (!latest.size) errors.push(`${agencyId} was sent no correction`);
-    for (const [itemRef, { batchRef }] of latest) {
+    for (const [itemRef, submission] of latest) {
       const outcomes = (chains[agencyId] ?? []).filter((e) => e.eventType === 'AGENCY_OUTCOME' &&
-        e.orgId === agencyId && e.itemRef === itemRef && e.batchRef === batchRef);
+        e.orgId === agencyId && e.itemRef === itemRef && routeRef(e) === routeRef(submission));
       if (!outcomes.length) errors.push(`${agencyId} has no outcome for ${itemRef}`);
       else if (outcomes.some((e) => e.outcome !== 'applied')) errors.push(`${agencyId} did not confirm ${itemRef}`);
     }
