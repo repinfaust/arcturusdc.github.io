@@ -2,9 +2,28 @@
 
 **For:** Claude Code, working in `arcturusdc.github.io-clean`
 **Author:** David Loake (reviewed with Claude), 19 Dec 2026
-**Status:** approved to build in the order below. Nothing is deployed without David's go-ahead.
+**Status:** see "Current status" below. The rest is the original build plan, corrected where marked.
+Nothing is deployed without David's go-ahead.
 **Proposed decision entries:** D-SITE-102 to D-SITE-107 (next free numbers after D-SITE-101).
 Confirm the numbering against `planning/DECISIONS.md` before writing entries.
+
+---
+
+## Current status (26 Dec 2026)
+
+- **Done and live:** WS0–WS2, WS4 and WS5.
+- **Parked:** WS3 (organisation-held signatures), pending discovery calls. Until it exists, nothing here proves
+  who made a record.
+- **Proof packs:** the record checks need Node 18 or later (D-SITE-122). The repo's own tests still need Node 24.
+- **Overview page:** retired. `/apps/stea/orbit/overview` returns a 308 to the public page, `/apps/stea/orbit`,
+  which is also where `/orbit` goes (D-SITE-123).
+- **v1 sandbox:** owner-only, page and API, and not linked from the public page (D-SITE-124, 126, 127).
+- **Reconciliation:** by record identity, never by business references (section 6, D-SITE-112).
+- **External review:** all items closed (D-SITE-120 to 127).
+- **Open, low priority:** orange-label contrast across the site (`--accent-text`); the `isOwner` warning in
+  `storage.rules` (David redeploys the rules).
+
+`planning/DECISIONS.md` has the detail and is the authority if this section falls behind.
 
 ---
 
@@ -12,7 +31,7 @@ Confirm the numbering against `planning/DECISIONS.md` before writing entries.
 
 Read these before writing code. They define the conventions this spec builds on.
 
-- `planning/DECISIONS.md` (latest: D-SITE-101, credit walkthrough and sandbox hardening)
+- `planning/DECISIONS.md` (D-SITE-101 onwards; D-SITE-101 was the latest when this was written)
 - `planning/ORBIT_EVIDENCE_CHAIN_PLAN.md`, `planning/ORBIT_ANCHOR_RECOMMENDATION.md`
 - `planning/ORBIT_CLAIMS_AUDIT.md`, `planning/ORBIT_CREDIT_DEMO.md`
 - `src/lib/orbit/chainV2.js`, `anchors.js`, `evidenceStore.js`, `eventTypes.js`, `creditCase.js`
@@ -91,10 +110,11 @@ The live `/apps/stea/orbit` page (origin/main) still claims things the code cont
 
 **Claims guard changes (`__tests__/orbit/claims.test.mjs`):**
 - Extend `PAGES` to every Orbit route:
-  - `orbit/page.js`, `overview`, `poc`, `evidence`
+  - `orbit/page.js`, `poc`, `evidence` (`overview` was retired, D-SITE-123)
   - `AI-Act-…`
   - `orbit-charity` (landing and poc), `orbit-grapheneos` (landing and poc)
   - any new component under `src/app/apps/stea/orbit/`
+  - the Portfolio data and the Capabilities page (added, D-SITE-125)
 - Add banned patterns:
   - `/never stores PII/i`
   - `/Primary GTM/`
@@ -151,7 +171,7 @@ Write a new script, `scripts/orbit/build-credit-demo.mjs`. It runs **locally, by
 | `<orgId>-<tsa>.tsr` | raw reply |
 | `<orgId>.tsq` | the query |
 | `manifest.json` | scenario, orgs, heads, imprints, build time, tool versions |
-| `verify.sh` | recomputes the imprint with `openssl dgst` from `manifest.json` and runs `openssl ts -verify -data`/`-digest` against the committed CA file for each token |
+| `verify.sh` | recomputes the imprint with `openssl dgst` from `manifest.json` and runs `openssl ts -verify -data`/`-digest` against the committed CA file for each token. Also checks every record's hash and link with Node 18 or later; without it, reports INCOMPLETE (D-SITE-122) |
 | `README.txt` | plain-English steps |
 | `proof-pack-<scenario>.zip` | the files above |
 
@@ -197,7 +217,7 @@ Extend `creditCase.js` to read the demo bundles and produce, per agency:
 
 **Separate the two in the UI:** integrity says the record is unchanged since the anchor time. It does not say the record is true.
 
-**Corrected 19 Dec (David):** CP26/7's 14-day duty is the lender's response to the agency's referral (s159, paras 3.76–3.77). The clock runs from `DISPUTE_REFERRED` to `LENDER_RESPONDED`; agency outcome timing is shown separately with no deadline. Original wording, superseded: **14-day indicator:** days from `DISPUTE_RECEIVED` to each agency outcome, against a 14-day window. Label it "proposed in FCA CP26/7; final rules pending (FCA update expected 2027)". All dates are fictional and computed deterministically. Never use `Date.now()` in the assessment.
+**Corrected 19 Dec (David):** CP26/7's 14-day duty is the lender's response to the agency's referral (s159, paras 3.76–3.77). The clock runs from `DISPUTE_REFERRED` to `LENDER_RESPONDED`; agency outcome timing is shown separately with no deadline. Each referring agency has its own clock (D-SITE-121). Original wording, superseded: **14-day indicator:** days from `DISPUTE_RECEIVED` to each agency outcome, against a 14-day window. Label it "proposed in FCA CP26/7; final rules pending (FCA update expected 2027)". All dates are fictional and computed deterministically. Never use `Date.now()` in the assessment.
 
 Keep the existing suggested customer reply and next action. Keep `caseReport` output backward compatible, so existing tests still pass.
 
@@ -206,7 +226,7 @@ Keep the existing suggested customer reply and next action. Keep `caseReport` ou
 Replace the blanket "never claims independent verification" test with a scoped rule:
 1. Export one constant, `ANCHORED_CLAIM`, from `src/lib/orbit/claims.js`. It is a function of `(orgId, blockIndex, genTime, tsas)` and renders: "Records up to block N were time-stamped by DigiCert and Sectigo at <time>. You can check them yourself with openssl ts -verify."
 2. The guard allows "independent"/"independently" in Orbit pages **only** via that constant. Raw strings in page source still fail.
-3. The UI renders the claim only when `verifyPublicChain` reports the anchor matches.
+3. The UI renders the claim only when `verifyPublicChain` reports the anchor matches. The ✓ needs more: every record must pass and be covered by the time-stamp (D-SITE-120).
 
 The D-SITE-104 entry must cite the verification:
 - the date David ran `verify.sh` on the committed bundles;
@@ -215,13 +235,13 @@ The D-SITE-104 entry must cite the verification:
 **Acceptance criteria for WS2:**
 - Signed out, a visitor at `/apps/stea/orbit` can pick each scenario and see per-agency status, integrity and the 14-day indicator.
 - They can tamper with and reset a block.
-- They can download the proof pack, and `verify.sh` passes on macOS with Homebrew `openssl@3` and on Linux OpenSSL 3.
+- They can download the proof pack, and `verify.sh` passes on macOS with Homebrew `openssl@3` and on Linux OpenSSL 3, with Node 18 or later (D-SITE-122).
 - No Firebase call is made on the public route (assert in a test or by network inspection).
 - All tests pass: parity, schema, scenario mapping, tamper, claims guard.
 
 ### WS3 — Party attribution: organisations sign their own declarations (D-SITE-105, demo only)
 
-**Parked 19 Dec (David):** don't build org-held signatures until a buyer asks for non-repudiation. The design notes below are kept for that point.
+**Parked 19 Dec (David):** don't build org-held signatures until a buyer asks for non-repudiation. Discovery calls will settle that. The design notes below are kept for that point.
 
 **The gap:** Orbit signs on receipt with HMAC. Anchoring proves a record hasn't changed. It doesn't prove the agency made the declaration, and in a lender–agency dispute that's the question.
 
@@ -250,7 +270,7 @@ The D-SITE-104 entry must cite the verification:
 ### WS4 — Landing page overhaul (D-SITE-106)
 
 **Route:**
-- `/apps/stea/orbit` stays public. The `SteaLayout` bypass already exists, and gated descendants keep their gates.
+- `/apps/stea/orbit` stays public. The `SteaLayout` bypass already exists, and gated descendants keep their gates. Owner-only pages also sit outside that layout, so their gate can return a real 404 (D-SITE-127).
 - Add `/orbit` as a permanent redirect for outreach links, if nothing else uses `/orbit`.
 - Set metadata, a canonical URL and Open Graph tags.
 
@@ -281,7 +301,7 @@ They have 40 seconds and are sceptical of AI-written marketing.
    Don't claim FOS or FCA acceptance of Orbit's evidence.
 6. **How an engagement works.** A fixed-price operational evidence review using fictional cases, with no integration and no customer data. **No prices on the page** (a previous decision removed pricing; keep it removed).
 7. **Regulatory context:** two sentences on CP26/7's proposed 14-day duty and the 2027 update, with the "last checked" date and a link to the FCA page.
-8. **Other prototypes**, collapsed: charity consent review, AI documentation (Annex IV draft, corrected), and the shared sandbox (sign-in required). Each has an honest one-line label.
+8. **Other prototypes**, collapsed: charity consent review, and AI documentation (Annex IV draft, corrected). The shared sandbox is no longer listed: it is owner-only (D-SITE-124, 126). Each has an honest one-line label.
 9. **Contact.** The existing mailto, with the prefilled subject and "please leave customer details out".
 
 **Copy rules:**
@@ -321,7 +341,7 @@ They have 40 seconds and are sceptical of AI-written marketing.
 
 ## 3. Out of scope for this build
 
-- Deploying to production. David reviews each PR and deploys himself.
+- Deploying to production without David's go-ahead. (Updated 26 Dec: Claude may push once David approves, and may redeploy the same commit once after a transient build failure, telling David afterwards.)
 - Outreach, LinkedIn, emails or any external contact.
 - Real or pseudonymous customer data, real bureau formats or integrations.
 - Changes to David's private evidence ledger, its anchors or its copy.
