@@ -22,7 +22,7 @@ export function memoryFirestore() {
       const run = queue.then(async () => {
         const writes = [];
         const tx = {
-          get: async (ref) => snap(ref.path),
+          get: async (ref) => (ref.path ? snap(ref.path) : ref.get()), // a document or a query
           create: (ref, data) => writes.push(['create', ref.path, data]),
           set: (ref, data) => writes.push(['set', ref.path, data]),
           update: (ref, data) => writes.push(['update', ref.path, data]),

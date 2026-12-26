@@ -3550,3 +3550,23 @@ time-stamp. The line now reads: "It shows what each organisation's record says, 
 This replaces that wording from D-SITE-120, and the claims guard bans the old phrase.
 
 `planning/ORBIT_LIMITS_PUBLIC_DRAFT.md` is a draft of buyer-facing limits copy. It is not used by the site.
+
+## 2026-12-26 — Orbit: a case closes as confirmed only when every agency confirmed it (D-SITE-130)
+
+The v2 format accepted `CASE_CLOSED` with `resolved-confirmed` whatever the agencies had said. It is now refused
+unless every agency involved has recorded, on its own chain, that it applied every item the lender last sent it. A
+missing, rejected or conflicting outcome refuses it.
+
+- **Where:** in `linkEventV2`, which every v2 record passes through. It refuses if it isn't given the chains to check.
+  `appendEvidenceEvent` reads them inside its own transaction.
+- **Involved** means named in any of the lender's records for the case, including a referral it answered.
+- `resolved-partial` and `withdrawn` don't need outcomes. No published demo record closes a case, so none changes.
+
+## 2026-12-26 — Orbit: no v2 signing key is rotated until the check can use old keys (D-SITE-131)
+
+Known bug, not fixed yet. Each v2 record names the key that signed it (`signingKeyId`), but `verifyChainV2` checks the
+whole chain with one secret. After a rotation, older records would fail their signature check although nothing had
+changed. Hashes, links and time-stamps would not be affected.
+
+**Decision:** don't rotate any v2 signing key, and don't start a pilot, until the check chooses the secret by
+`signingKeyId` and retired secrets are kept for it.
