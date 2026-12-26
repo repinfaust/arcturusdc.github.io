@@ -3519,3 +3519,14 @@ signed-out visitors are still sent to sign-in by the middleware.
   check there could not see revoked sessions and would have to be kept in step with this one.
 - Any route marked `owner` in `protectedRoutes.js` gets this, and a test fails if its layout doesn't match.
 - This replaces the note in D-SITE-126 that the status is 200.
+
+## 2026-12-26 — Fonts are served from the repo, not downloaded at build time (D-SITE-128)
+
+A production build failed inside `next/font` while handling a file for the Squared layout from Google Fonts. The same
+commit built on a retry. Every `next/font/google` use (Squared, Sidestand, Repinfaust, SoRR control UI, Dialled
+changelog and calendar) now uses `next/font/local` with files in `src/fonts`, and a test stops it coming back.
+
+- Files cover Latin and Latin Extended. Google's builds also offered Cyrillic, Greek and Vietnamese on demand;
+  those characters now fall back to a system font.
+- Pages that link to Google Fonts from the browser (Material Symbols in the root layout, and some static policy and
+  game pages) are unchanged: they don't affect builds.
