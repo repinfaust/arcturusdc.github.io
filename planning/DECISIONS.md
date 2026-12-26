@@ -3519,6 +3519,14 @@ signed-out visitors are still sent to sign-in by the middleware.
   check there could not see revoked sessions and would have to be kept in step with this one.
 - Any route marked `owner` in `protectedRoutes.js` gets this, and a test fails if its layout doesn't match.
 - This replaces the note in D-SITE-126 that the status is 200.
+- **Checked live after the deploy (`e937cdc`, 2026-12-26):** the owner opens both pages. An invalid session gets
+  status 404 on both, and a signed-out visitor goes to sign-in. A real non-owner account was checked just before
+  this deploy, on D-SITE-126: no sandbox data, the not-found screen on evidence, and "Not available" from the events
+  API. It was not repeated afterwards.
+- **Public demo, checked live:** all three anchor cards tick with the 20:34 UTC time-stamp. The case history includes
+  the 30 Oct referral and the 05 Nov reply. In "Conflicting replies", changing Agency B's block 3 gives the
+  right banner, "Change detected" on Agency B only, and a broken link at block 4. The proof-pack zip downloads.
+- The external review items for the Orbit demo are closed.
 
 ## 2026-12-26 — Fonts are served from the repo, not downloaded at build time (D-SITE-128)
 
@@ -3530,3 +3538,6 @@ changelog and calendar) now uses `next/font/local` with files in `src/fonts`, an
   those characters now fall back to a system font.
 - Pages that link to Google Fonts from the browser (Material Symbols in the root layout, and some static policy and
   game pages) are unchanged: they don't affect builds.
+- **Checked live after the deploy (`e937cdc`, 2026-12-26):** the build passed first time. Squared, Sidestand, the SoRR
+  control UI and the Dialled changelog look right, and the changelog loads Space Mono from this site. Repinfaust and
+  the Dialled calendar use the same method but have not been looked at.
