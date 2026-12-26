@@ -24,7 +24,7 @@ test('sections in order: case, check it yourself, shows/doesn’t, roles, engage
   const at = order.map((m) => page.indexOf(m));
   assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
-  for (const line of ['It shows what each organisation’s record says, and when it was recorded.', 'unchanged since it was anchored', 'doesn’t show that a declaration is true', 'doesn’t show that every action was reported']) assert.ok(page.includes(line), line);
+  for (const line of ['It shows what each organisation’s record says, and that it existed by the time-stamp.', 'unchanged since it was anchored', 'doesn’t show that a declaration is true', 'doesn’t show that every action was reported']) assert.ok(page.includes(line), line);
 });
 
 test('copy rules: no prices, no claimed customers or acceptance, regulation framed as proposals with a checked date', () => {

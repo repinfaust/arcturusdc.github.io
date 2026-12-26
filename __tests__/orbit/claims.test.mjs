@@ -70,6 +70,7 @@ const BANNED = [
   /what an organisation declared/i,
   /audit-trail infrastructure/i,
   /append-only, verifiable/i,
+  /when it was recorded/i, // D-SITE-129: the recording time is not in the hash
 ];
 
 for (const page of [...PAGES, README, ...LISTINGS]) {

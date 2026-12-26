@@ -3541,3 +3541,12 @@ changelog and calendar) now uses `next/font/local` with files in `src/fonts`, an
 - **Checked live after the deploy (`e937cdc`, 2026-12-26):** the build passed first time. Squared, Sidestand, the SoRR
   control UI and the Dialled changelog look right, and the changelog loads Space Mono from this site. Repinfaust and
   the Dialled calendar use the same method but have not been looked at.
+
+## 2026-12-26 — Orbit: the page no longer says when a record was made (D-SITE-129)
+
+The public page said Orbit shows "when it was recorded". The server's write time is not part of a record's hash, and
+the demo files leave it out. What can be checked is the date stated in the record, and that the record existed by the
+time-stamp. The line now reads: "It shows what each organisation's record says, and that it existed by the time-stamp."
+This replaces that wording from D-SITE-120, and the claims guard bans the old phrase.
+
+`planning/ORBIT_LIMITS_PUBLIC_DRAFT.md` is a draft of buyer-facing limits copy. It is not used by the site.
