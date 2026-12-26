@@ -34,6 +34,17 @@ export const PROTECTED_ROUTES = [
   { base: '/apps/stea/wc26' },
 ];
 
+/**
+ * Owner-only routes sit outside the shared STEa layout, whose loading screen would otherwise start the
+ * response as a 200 before the gate could answer 404. Their own layouts add the workspace after the
+ * gate (D-SITE-127).
+ */
+export function gateRunsFirst(pathname) {
+  if (typeof pathname !== 'string') return false;
+  const path = pathname.startsWith('/stea/') ? `/apps${pathname}` : pathname;
+  return PROTECTED_ROUTES.some((r) => r.owner && (path === r.base || path.startsWith(`${r.base}/`)));
+}
+
 export function gateDecision(session, rule, requestedPath) {
   if (rule.owner) return isOrbitOwner(session) ? { allow: true } : { notFound: true };
   if (!session?.authenticated) {

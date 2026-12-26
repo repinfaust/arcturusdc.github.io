@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { PROTECTED_ROUTES, gateDecision } from '../../src/lib/protectedRoutes.js';
+import { PROTECTED_ROUTES, gateDecision, gateRunsFirst } from '../../src/lib/protectedRoutes.js';
 
 const ROOT = new URL('../../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
@@ -60,6 +60,22 @@ test('gateDecision: the Orbit evidence and sandbox routes are a 404 for anyone b
     assert.deepEqual(gateDecision({ ...OWNER, user: { ...OWNER.user, emailVerified: false } }, rule), { notFound: true }, base);
     assert.deepEqual(gateDecision(OWNER, rule), { allow: true }, base);
   }
+});
+
+// A real 404 needs the gate to run before the response starts. The shared STEa layout shows a loading
+// screen first, so owner-only routes must sit outside it and add the workspace after the gate.
+test('owner-only pages run their gate before the shared STEa layout, so the status is a real 404', () => {
+  const owners = PROTECTED_ROUTES.filter((r) => r.owner);
+  assert.ok(owners.length >= 2);
+  for (const { base } of owners) {
+    for (const p of [base, `${base}/deeper`, base.replace('/apps', '')]) assert.equal(gateRunsFirst(p), true, p);
+    assert.equal(gateRunsFirst(`${base}-other`), false);
+    const layout = read(`src/app${base}/layout.js`);
+    assert.match(layout, /await enforceGate\([^)]*\);\s+return <WorkspaceLayout>\{children\}<\/WorkspaceLayout>;/, base);
+  }
+  for (const r of PROTECTED_ROUTES.filter((x) => !x.owner)) assert.equal(gateRunsFirst(r.base), false, r.base);
+  for (const p of [null, undefined, '', '/apps/stea']) assert.equal(gateRunsFirst(p), false);
+  assert.match(read('src/app/apps/stea/layout.js'), /gateRunsFirst\(pathname\)\) return children;/);
 });
 
 test('the root middleware.js is gone; src/middleware.js is edge-safe', () => {

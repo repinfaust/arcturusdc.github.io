@@ -3507,3 +3507,15 @@ D-SITE-101.
   without it.
 - **The public demo is unaffected:** it reads static files and calls none of these routes, which is tested.
 - Repeating block numbers stay a documented v1 limit (`src/lib/orbit/README.md`).
+
+## 2026-12-26 — Orbit: owner-only pages return a real 404 (D-SITE-127)
+
+The sandbox and evidence pages showed non-owners the not-found screen with HTTP status 200, because the shared
+STEa layout started the response with its loading screen before the gate ran. Those two routes now sit outside
+that layout: their own server layout runs the gate first, then adds the workspace. Non-owners get status 404;
+signed-out visitors are still sent to sign-in by the middleware.
+
+- **Why not in middleware:** middleware runs on the edge in Next 14, where firebase-admin can't. A second session
+  check there could not see revoked sessions and would have to be kept in step with this one.
+- Any route marked `owner` in `protectedRoutes.js` gets this, and a test fails if its layout doesn't match.
+- This replaces the note in D-SITE-126 that the status is 200.
