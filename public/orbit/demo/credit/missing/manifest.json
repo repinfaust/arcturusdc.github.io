@@ -49,8 +49,8 @@
     "demo-agency-b-digicert.tsr": "242988b5867623f20285eb6691a768b978e0c631ffe64c02f85ac570126a311d",
     "demo-agency-b-sectigo.tsr": "3fe074aef8bdf5a38edb3b4dc44753fb2ce4a7880222e751d1b86f0fd96cd2ab",
     "anchor-demo-agency-b.json": "3b9a41560a8696fa91fb313b1cc89f703e79b194a61de2777e3e6062257c5812",
-    "verify.sh": "8691bd5459b8c81ab11cca54796e5c925cfab607099c978030f3dfc192b398b6",
-    "verify-chain.mjs": "cb89a01ba6d8e5b8c2d1d4e23d5c439b12d5666d9528562e3f61e0d26726c7c3",
-    "README.txt": "6bd1eea799a0fbb7a92d2f7d778cf5357cd451b4090b358b3abf3fe617504718"
+    "verify.sh": "8454985fdae947795d9eb70afd90112d1d4eea0479f74977a0c68a12c175f2be",
+    "verify-chain.mjs": "7e4830f0e593c0af97ecddb162d6c13113d3a0bbfb881d131e9ca2595aebc8a1",
+    "README.txt": "541b49239b4ef53ce24b9013b7b4905853c8bfafe49636da239fc9117217691e"
   }
 }

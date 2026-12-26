@@ -25,7 +25,7 @@ creates a local file if the user asks to download one.
    Agency B's outcome. The block's hash fails, the next link fails and the anchor no
    longer matches. Select **Reset**. Status and integrity are separate: an unchanged
    record shows what was declared, not that it is true.
-7. Download the proof pack. `sh verify.sh` (OpenSSL 3) re-checks both time-stamps and
+7. Download the proof pack. `sh verify.sh` (OpenSSL 3, and Node 18 or later for the records) re-checks both time-stamps and
    every hash without Orbit. Orbit's HMAC signatures used a discarded one-off secret
    and are not part of the check.
 8. Download the fictional JSON summary. **Start over** restores the original records.

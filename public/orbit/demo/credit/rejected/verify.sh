@@ -1,12 +1,12 @@
 #!/bin/sh
 # Orbit demo proof pack. Fictional data only.
-# Requirements: OpenSSL 3 for the time-stamps; Node 22 or later for the records themselves.
+# Requirements: OpenSSL 3 for the time-stamps; Node 18 or later for the records themselves.
 # Prints the overall result first, then each check:
 #   1. the imprint, recomputed with openssl from each head's orgId, blockIndex and eventHash in manifest.json;
 #   2. both time-stamp tokens, with openssl ts -verify against the CA files in ca/;
-#   3. every block's hash and link (verify-chain.mjs, Node 22 or later).
+#   3. every block's hash and link (verify-chain.mjs, Node 18 or later).
 # Exit 0: all checks passed. Exit 1: a check failed. Exit 2: INCOMPLETE, the time-stamps were checked
-# but the records were not (no Node 22+), so an edited record would not be caught.
+# but the records were not (no Node 18+), so an edited record would not be caught.
 # macOS: brew install openssl@3, then OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh
 set -u
 cd "$(dirname "$0")"
@@ -42,15 +42,15 @@ for head in $heads; do
 done
 say "(the token lines check the hash recorded in manifest.json; the chain lines check the records behind it)"
 if ! command -v node >/dev/null 2>&1; then
-  say "NOT CHECKED records: Node not found. Install Node 22 or later to check every record's hash and link."
+  say "NOT CHECKED records: Node not found. Install Node 18 or later to check every record's hash and link."
   incomplete=1; why="Node not found"
 else
   node_version=$(node -e 'process.stdout.write(process.versions.node)' 2>/dev/null || echo unknown)
   node_major=$(printf '%s' "$node_version" | cut -d. -f1)
   case "$node_major" in ''|*[!0-9]*) node_major=0 ;; esac
-  if [ "$node_major" -lt 22 ]; then
-    say "NOT CHECKED records: Node $node_version found; Node 22 or later is needed to check every record's hash and link."
-    incomplete=1; why="found Node v$node_version, need 22+"
+  if [ "$node_major" -lt 18 ]; then
+    say "NOT CHECKED records: Node $node_version found; Node 18 or later is needed to check every record's hash and link."
+    incomplete=1; why="found Node v$node_version, need 18+"
   elif chain=$(node verify-chain.mjs 2>&1); then
     say "$chain"
   else

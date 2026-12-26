@@ -3,8 +3,8 @@ Fictional data only. Every organisation, reference and date is invented.
 
 REQUIREMENTS
   OpenSSL 3            checks the time-stamps.
-  Node 22 or later     checks the records themselves: every record's hash and link.
-Without Node 22+, verify.sh reports INCOMPLETE and exits 2: the time-stamps are checked, but an
+  Node 18 or later     checks the records themselves: every record's hash and link.
+Without Node 18+, verify.sh reports INCOMPLETE and exits 2: the time-stamps are checked, but an
 edited record would not be caught. You can check the records in your browser instead, in "Check it
 yourself" at https://www.arcturusdc.com/apps/stea/orbit
 (macOS: brew install openssl@3, then OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh)

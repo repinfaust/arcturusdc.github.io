@@ -235,7 +235,7 @@ function tamperedCopy() {
   return join(tmp, 'applied');
 }
 
-test('clean bundle with Node 22+: PASSED, exit 0', () => {
+test('clean bundle with a supported Node: PASSED, exit 0', () => {
   const r = run(join(out, 'applied'), pathWith(process.execPath));
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(firstLine(r), 'RESULT: ALL CHECKS PASSED');
@@ -247,7 +247,7 @@ test('no Node: INCOMPLETE, exit 2, never ALL CHECKS PASSED, even for a tampered 
     assert.equal(r.status, 2, r.stdout + r.stderr);
     assert.equal(firstLine(r), 'RESULT: INCOMPLETE: time-stamps verified, records NOT checked (Node not found)');
     assert.doesNotMatch(r.stdout, /ALL CHECKS PASSED/);
-    assert.match(r.stdout, /Node 22 or later/);
+    assert.match(r.stdout, /Node 18 or later/);
   }
 });
 
@@ -257,15 +257,17 @@ const NODE18 = (() => {
     return v ? join(process.env.HOME, '.nvm/versions/node', v, 'bin/node') : null;
   } catch { return null; }
 })();
-test('Node below 22: INCOMPLETE, exit 2, version checked explicitly (no syntax error)', { skip: NODE18 ? false : 'no Node 18 installed' }, () => {
-  const r = run(join(out, 'applied'), pathWith(NODE18));
-  assert.equal(r.status, 2, r.stdout + r.stderr);
-  assert.match(firstLine(r), /^RESULT: INCOMPLETE: time-stamps verified, records NOT checked \(found Node v18\.\d+\.\d+, need 22\+\)$/);
-  assert.match(r.stdout, /Node 18\.\d+\.\d+ found; Node 22 or later/);
-  assert.doesNotMatch(r.stdout + r.stderr, /SyntaxError/);
+test('Node 18, the floor: the records are checked; a clean pack passes and an edited one fails (D-SITE-122)', { skip: NODE18 ? false : 'no Node 18 installed' }, () => {
+  const clean = run(join(out, 'applied'), pathWith(NODE18));
+  assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+  assert.equal(firstLine(clean), 'RESULT: ALL CHECKS PASSED');
+  assert.match(clean.stdout, /chain: OK/);
+  const edited = run(tamperedCopy(), pathWith(NODE18));
+  assert.equal(edited.status, 1, edited.stdout + edited.stderr);
+  assert.match(edited.stdout, /chain: FAILED/);
 });
 
-test('tampered record with Node 22+: CHECKS FAILED, exit 1', () => {
+test('tampered record with a supported Node: CHECKS FAILED, exit 1', () => {
   const r = run(tamperedCopy(), pathWith(process.execPath));
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.equal(firstLine(r), 'RESULT: CHECKS FAILED');
@@ -276,10 +278,10 @@ test('README states the requirements first and points to the in-browser record c
   const head = readme.split('\n').slice(0, 12).join('\n');
   assert.match(head, /REQUIREMENTS/);
   assert.match(head, /OpenSSL 3[^\n]*time-stamps/);
-  assert.match(head, /Node 22 or later[^\n]*record/);
+  assert.match(head, /Node 18 or later[^\n]*record/);
   assert.match(head, /INCOMPLETE/);
   assert.match(readme, /https:\/\/www\.arcturusdc\.com\/apps\/stea\/orbit/);
-  assert.doesNotMatch(readme, /Node 18|Node 22 or later is installed, recomputes/);
+  assert.doesNotMatch(readme, /Node 2\d/);
 });
 
 test('every proof pack is self-contained: ca/ inside, no ../ or absolute entry names, passes alone', () => {
@@ -302,10 +304,29 @@ test('every proof pack is self-contained: ca/ inside, no ../ or absolute entry n
   }
 });
 
-test('INCOMPLETE says why: the exact Node version found, from a fake node that reports v20.19.5', () => {
-  const bin = pathWith(null);
-  writeFileSync(join(bin, 'node'), '#!/bin/sh\nif [ "$1" = "-e" ]; then printf 20.19.5; exit 0; fi\nexit 9\n', { mode: 0o755 });
-  const r = run(join(out, 'applied'), bin);
-  assert.equal(r.status, 2, r.stdout + r.stderr);
-  assert.equal(firstLine(r), 'RESULT: INCOMPLETE: time-stamps verified, records NOT checked (found Node v20.19.5, need 22+)');
+test('Node below the floor: INCOMPLETE, exit 2, with the exact version found, and verify-chain.mjs never started', () => {
+  for (const [version, want] of [['16.20.2', 2], ['17.9.1', 2], ['18.0.0', 1]]) {
+    const bin = pathWith(null);
+    // Reports `version` to the gate; anything else it is asked to run exits 9.
+    writeFileSync(join(bin, 'node'), `#!/bin/sh\nif [ "$1" = "-e" ]; then printf ${version}; exit 0; fi\nexit 9\n`, { mode: 0o755 });
+    const r = run(join(out, 'applied'), bin);
+    assert.equal(r.status, want, `${version}: ${r.stdout}${r.stderr}`);
+    if (want === 2) {
+      assert.equal(firstLine(r), `RESULT: INCOMPLETE: time-stamps verified, records NOT checked (found Node v${version}, need 18+)`);
+      assert.match(r.stdout, new RegExp(`Node ${version} found; Node 18 or later`));
+    } else assert.equal(firstLine(r), 'RESULT: CHECKS FAILED', 'at the floor, a checker that cannot run is a failure, never a pass');
+  }
+});
+
+test('one floor everywhere: the published packs and the page name the builder’s MIN_NODE', async () => {
+  const { MIN_NODE } = await import('../../scripts/orbit/creditDemo.mjs');
+  assert.equal(MIN_NODE, 18);
+  assert.match(readFileSync('src/app/apps/stea/orbit/CheckYourself.js', 'utf8'), new RegExp(`Node ${MIN_NODE} or later`));
+  for (const s of SCENARIOS) {
+    const files = Object.fromEntries(['verify.sh', 'verify-chain.mjs', 'README.txt'].map((f) => [f, readFileSync(join('public/orbit/demo/credit', s, f), 'utf8')]));
+    for (const [f, text] of Object.entries(files)) {
+      assert.deepEqual([...new Set([...text.matchAll(/Node (\d+)/g)].map((m) => m[1]))], [String(MIN_NODE)], `${s}/${f}`);
+      assert.equal(text, readFileSync(join(out, s, f), 'utf8'), `${s}/${f} is what the builder writes`);
+    }
+  }
 });

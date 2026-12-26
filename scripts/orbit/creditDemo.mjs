@@ -21,6 +21,12 @@ import { timestampImprint, tokenDerFromReply, rootForToken, verifyTokenPlain, op
 import { zipStore } from './zipStore.mjs';
 
 export const HMAC_KEY_ID = 'demo-hmac-discarded';
+/**
+ * The oldest Node major that verify.sh accepts for the record check: the lowest on which every
+ * published pack passes and every single-field edit is caught (D-SITE-122). Re-run
+ * sweep-proof-packs.mjs before changing it.
+ */
+export const MIN_NODE = 18;
 const CANONICAL_SRC = new URL('../../src/lib/orbit/canonical.js', import.meta.url);
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -34,13 +40,13 @@ function manifestText(manifest) {
 
 export const VERIFY_SH = `#!/bin/sh
 # Orbit demo proof pack. Fictional data only.
-# Requirements: OpenSSL 3 for the time-stamps; Node 22 or later for the records themselves.
+# Requirements: OpenSSL 3 for the time-stamps; Node ${MIN_NODE} or later for the records themselves.
 # Prints the overall result first, then each check:
 #   1. the imprint, recomputed with openssl from each head's orgId, blockIndex and eventHash in manifest.json;
 #   2. both time-stamp tokens, with openssl ts -verify against the CA files in ca/;
-#   3. every block's hash and link (verify-chain.mjs, Node 22 or later).
+#   3. every block's hash and link (verify-chain.mjs, Node ${MIN_NODE} or later).
 # Exit 0: all checks passed. Exit 1: a check failed. Exit 2: INCOMPLETE, the time-stamps were checked
-# but the records were not (no Node 22+), so an edited record would not be caught.
+# but the records were not (no Node ${MIN_NODE}+), so an edited record would not be caught.
 # macOS: brew install openssl@3, then OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh
 set -u
 cd "$(dirname "$0")"
@@ -76,15 +82,15 @@ for head in $heads; do
 done
 say "(the token lines check the hash recorded in manifest.json; the chain lines check the records behind it)"
 if ! command -v node >/dev/null 2>&1; then
-  say "NOT CHECKED records: Node not found. Install Node 22 or later to check every record's hash and link."
+  say "NOT CHECKED records: Node not found. Install Node ${MIN_NODE} or later to check every record's hash and link."
   incomplete=1; why="Node not found"
 else
   node_version=$(node -e 'process.stdout.write(process.versions.node)' 2>/dev/null || echo unknown)
   node_major=$(printf '%s' "$node_version" | cut -d. -f1)
   case "$node_major" in ''|*[!0-9]*) node_major=0 ;; esac
-  if [ "$node_major" -lt 22 ]; then
-    say "NOT CHECKED records: Node $node_version found; Node 22 or later is needed to check every record's hash and link."
-    incomplete=1; why="found Node v$node_version, need 22+"
+  if [ "$node_major" -lt ${MIN_NODE} ]; then
+    say "NOT CHECKED records: Node $node_version found; Node ${MIN_NODE} or later is needed to check every record's hash and link."
+    incomplete=1; why="found Node v$node_version, need ${MIN_NODE}+"
   elif chain=$(node verify-chain.mjs 2>&1); then
     say "$chain"
   else
@@ -106,7 +112,7 @@ exit $status
 export function verifyChainScript() {
   const canonical = readFileSync(CANONICAL_SRC, 'utf8').replace(/^export /gm, '');
   return `// Orbit demo proof pack: recompute every block's SHA-256 hash and link, and each anchor imprint.
-// Needs Node 22 or later (verify.sh checks the version first); no other dependency. Does not check HMAC signatures (the demo secret
+// Needs Node ${MIN_NODE} or later (verify.sh checks the version first); no other dependency. Does not check HMAC signatures (the demo secret
 // was discarded) or the time-stamp tokens (verify.sh does that with openssl).
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -141,8 +147,8 @@ Fictional data only. Every organisation, reference and date is invented.
 
 REQUIREMENTS
   OpenSSL 3            checks the time-stamps.
-  Node 22 or later     checks the records themselves: every record's hash and link.
-Without Node 22+, verify.sh reports INCOMPLETE and exits 2: the time-stamps are checked, but an
+  Node ${MIN_NODE} or later     checks the records themselves: every record's hash and link.
+Without Node ${MIN_NODE}+, verify.sh reports INCOMPLETE and exits 2: the time-stamps are checked, but an
 edited record would not be caught. You can check the records in your browser instead, in "Check it
 yourself" at https://www.arcturusdc.com/apps/stea/orbit
 (macOS: brew install openssl@3, then OPENSSL=$(brew --prefix openssl@3)/bin/openssl sh verify.sh)

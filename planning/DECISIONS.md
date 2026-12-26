@@ -3440,3 +3440,21 @@ scenario. The test loader compiles the page's JSX with the existing TypeScript d
   shows a clock for each. The old field is removed, not kept as an alias. In the downloaded summary, `records`
   and `evidence.responses` follow the same shapes.
 - `caseReport` keeps the walkthrough's agency statuses and wording, which the evidence is tested against.
+
+## 2026-12-26 — Orbit: proof packs check records on Node 18+, and test:orbit can't run nothing (D-SITE-122)
+
+- **`verify.sh`'s Node floor is 18, was 22.** The checker always ran on 18 and 20, so a buyer on Node 20 got
+  INCOMPLETE for no technical reason. The floor is now the lowest version tested that passes every pack and
+  catches every edit. `scripts/orbit/sweep-proof-packs.mjs` unzips the published packs, changes each field of
+  each record in turn (613 edits), and runs the real `verify.sh`. On Node 18.20.8, 20.19.5, 22.23.4 and 24.21.0
+  all five packs passed and all 613 edits were caught
+  (`planning/evidence/orbit-node-sweep-2026-12-26.txt`). Nothing older than 18 was tested, so below 18, or
+  with no Node, the result is still INCOMPLETE, exit 2.
+- **One constant.** `creditDemo.mjs` `MIN_NODE` feeds the script, checker and README. A test holds the page and
+  every published pack to it, and the published files to what the builder writes.
+- **Repacked** with `--repack`: no time-stamp request. Chains, anchors, queries and tokens are byte for byte the
+  same; only the scripts, READMEs, manifests and zips changed.
+- **`npm run test:orbit` is a script** (`scripts/orbit/run-tests.mjs`). It listed files with a quoted glob that
+  neither npm's shell nor Node 20 expands. It now lists them with `fs` and passes them by name, and fails with a
+  clear message on a Node older than `.nvmrc`, an unreadable `.nvmrc` or an empty list. Checked on real Node
+  18, 20, 22 and 24. `test:catalogue` and `test:mandrake-deletion` still use a quoted glob; not changed here.

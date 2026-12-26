@@ -1,0 +1,16 @@
+Orbit proof packs: every single-field edit of every record, per Node version, 26 Dec 2026
+Commands: node scripts/orbit/sweep-proof-packs.mjs [--chain-only] <node binaries>. OpenSSL 3.6.4, macOS.
+
+Through verify.sh, after the repack with the Node 18 floor:
+OK   Node v18.20.8 (verify.sh): 5/5 untouched packs pass, 613/613 single-field edits caught
+OK   Node v20.19.5 (verify.sh): 5/5 untouched packs pass, 613/613 single-field edits caught
+OK   Node v22.23.4 (verify.sh): 5/5 untouched packs pass, 613/613 single-field edits caught
+OK   Node v24.21.0 (verify.sh): 5/5 untouched packs pass, 613/613 single-field edits caught
+
+Through verify-chain.mjs directly, before the floor changed:
+OK   Node v18.20.8 (verify-chain.mjs): 5/5 untouched packs pass, 613/613 single-field edits caught
+OK   Node v20.11.1 (verify-chain.mjs): 5/5 untouched packs pass, 613/613 single-field edits caught
+OK   Node v20.19.5 (verify-chain.mjs): 5/5 untouched packs pass, 613/613 single-field edits caught
+OK   Node v22.13.1 (verify-chain.mjs): 5/5 untouched packs pass, 613/613 single-field edits caught
+OK   Node v22.23.4 (verify-chain.mjs): 5/5 untouched packs pass, 613/613 single-field edits caught
+OK   Node v24.21.0 (verify-chain.mjs): 5/5 untouched packs pass, 613/613 single-field edits caught

@@ -99,7 +99,7 @@ export default function CheckYourself({ scenario, bundle, check, tamperId, onTam
 
     <div className={s.pack}>
       <h3>Check without us</h3>
-      <p>The proof pack holds every chain, both time-stamp replies for each chain head, the CA certificates they chain to and a script. Unzip it and run <code>sh verify.sh</code>. It needs OpenSSL 3 for the time-stamps and Node 22 or later for the records; without Node it reports INCOMPLETE rather than a pass. For one time-stamp by hand:</p>
+      <p>The proof pack holds every chain, both time-stamp replies for each chain head, the CA certificates they chain to and a script. Unzip it and run <code>sh verify.sh</code>. It needs OpenSSL 3 for the time-stamps and Node 18 or later for the records; without Node it reports INCOMPLETE rather than a pass. For one time-stamp by hand:</p>
       <pre><code>openssl ts -verify -digest {firstHead.imprint} -in {firstHead.orgId}-digicert.tsr -CAfile ca/digicert.pem</code></pre>
       <a href={pack} download onClick={() => trackOrbit('proof_pack_downloaded', pack)}>Download the proof pack (zip) ↓</a>
     </div>
