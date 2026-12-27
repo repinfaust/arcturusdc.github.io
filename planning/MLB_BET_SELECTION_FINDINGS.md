@@ -744,3 +744,20 @@ outstanding statuses, then report both once without extending after seeing
 results. No cutoff, automatic evaluation, closure or new registration has
 been adopted. The immediate release priority remains the protected dashboard,
 followed by the six-function bundle before paid polling can resume.
+
+---
+
+## 2026-12-27 — Release record (D-SITE-133, D-SITE-134)
+
+**Both forward tests remain unspent.** Commit `471cc22`.
+
+- **Functions:** all six deployed as one bundle, 14:57–14:58 UTC. The 15:00 UTC
+  event poll ran without error, with 0 odds calls and 233 credits last reported.
+  Collector changes, including the F3 starter measurement, apply from this point.
+- **Site:** the first Vercel build hung while cloning and was removed. One redeploy
+  of the same commit went live by about 15:08 UTC. The served page code has the
+  sandbox-only view and no longer contains the forward record. Its queries were
+  run separately and returned graded games from 18 July to 16 August only.
+- **Outstanding:** a signed-in check of the page, the first paid odds pass under the
+  new code (spring training, check by 17 February), and the cutoff bound in the
+  evaluator (D-SITE-134).
