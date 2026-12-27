@@ -3585,3 +3585,58 @@ the same: a receipt is not an outcome.
   2026: 30 requests, 15 chain heads, DigiCert and Sectigo, between 20:59:05 and 20:59:47 UTC. `verify.sh` passed on all
   five packs (OpenSSL 3.6.4). The earlier packs still pass their own checks; they are in git history.
 - Agencies may differ. The demo's agencies are fictional, and the copy makes no claim about a real one.
+
+## 2026-12-27 — MLB preseason review and protection of the forward tests (D-SITE-133)
+
+David chose to keep the registered coverage unchanged and flag spring training
+and exhibition games separately. Store the MLB schedule's game type prospectively,
+show S/E counts in the viewer and report them in the outcome-free counts command.
+Leave historical records unclassified. No weather work or new infrastructure.
+
+- Keep the D-SITE-090 tests and operational rules frozen. The two date ranges
+  overlap. The prior F4b volume estimate compared a rounded percentile with a
+  literal cutoff. The additive registration note and 27 December findings give
+  the evidence and the corrected planning figures. No forward result was read.
+- Limit dashboard grades to the 30-day clean sandbox, with paired comparisons
+  and all-time collection counts. Use the existing ArcturusDC membership rule.
+  Bound sandbox and historical repair reads at source. Project only predictors
+  for diagnostics. A separate F4b evaluation only loads F4b selections.
+  Refuse incomplete price/grade records before reporting results.
+- Enforce the existing budget check before the paid call. Count attempts and
+  reserve bursts transactionally. Keep one snapshot per game and minute, require
+  a unique match for doubleheaders, validate both sides at the same total,
+  and keep the poller's starter history separate from the latest quote.
+  Exclude cancellations and live-only snapshots from grading. Keep the 100–140
+  minute window and the existing schedules.
+- Source and tests only. No data repair, release or gate run. D-SITE-030 still
+  requires all six MLB functions to be deployed together.
+
+## 2026-12-27 — MLB follow-up to D-SITE-133
+
+David explicitly left 26 September 2027 as a proposal. Both tests remain
+unspent. Keep the existing registrations and include the historical dashboard
+visibility limitation in any eventual report. See the follow-up in
+`MLB_BET_SELECTION_FINDINGS.md` for the price, direction and doubleheader checks.
+
+Correct the local pitcher regression under D-SITE-008. A first announcement
+updates the tracking baseline without a change event or burst. Only a known
+starter can be replaced or scratched. Preserve starters on each candidate
+T-2h snapshot from its existing schedule read so routine announcements remain
+visible at the correct time. Retain event replay for older snapshots. No
+historical rewrite, schedule change, deployment or new data source.
+
+## 2026-12-27 — MLB: one fixed scoring cutoff for both filters, and release approved (D-SITE-134)
+
+David approved locking 26 September 2027 as the last eligible game date for the
+single evaluation of `F2_pmove` and `F4b_conf`. This replaces the open proposal
+in the D-SITE-133 follow-up. Exact terms are in `MLB_FILTER_REGISTRATION.md`.
+
+- **Why:** an open end date lets the stopping point be chosen later, which weakens
+  the result. It is fixed while neither filter has been scored. At 2026 prices
+  neither filter is likely to clear its gates by then. That is accepted. A failure
+  leaves an effect unproven and is not a reason to extend.
+- **Not yet enforced in code:** `scripts/mlb-evaluate-gates.mjs` has no upper date
+  bound for forward runs. Add one, and a refusal before the cutoff, before any
+  evaluation. Until then the registration text controls.
+- David also approved releasing the D-SITE-133 changes: the site first, then all
+  six MLB functions as one bundle (D-SITE-030).

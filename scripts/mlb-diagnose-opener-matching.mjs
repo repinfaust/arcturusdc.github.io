@@ -41,14 +41,13 @@ const admin = require('firebase-admin');
 
 const PROJECT_ID = process.env.MLB_PROJECT_ID || 'stea-775cd';
 const SANDBOX_END = '2026-08-16'; // registration §1: pre-registration sandbox boundary
-const F2_START = '2026-08-17';
 
 admin.initializeApp({projectId: PROJECT_ID});
 const db = admin.firestore();
 
 // De-vigged P(Over) — same as functions/mlb/service.js impliedOverProb.
 function impliedOverProb(overDec, underDec) {
-  if (!Number.isFinite(overDec) || !Number.isFinite(underDec) || overDec <= 0 || underDec <= 0) return null;
+  if (!Number.isFinite(overDec) || !Number.isFinite(underDec) || overDec <= 1 || underDec <= 1) return null;
   const po = 1 / overDec; const pu = 1 / underDec;
   const total = po + pu;
   return total > 0 ? po / total : null;
@@ -78,12 +77,13 @@ async function snapsAtTimestamp(capturedAtIso) {
   return q.docs.map((d) => d.data().gameId);
 }
 
-const games = await db.collection('mlb_games').get();
+const games = await db.collection('mlb_games').where('tenantId', '==', 'FqhckqMaorJMAQ6B29mP')
+  .select('status', 'date', 't2hPick.evGradeable', 'openerPick.capturedAtIso').get();
 const eligible = [];
 for (const d of games.docs) {
   const g = d.data();
   if (g.status !== 'final' || !g.date) continue;
-  if (!(g.t2hPick && g.t2hPick.evGradeable)) continue;
+  if (g.t2hPick?.evGradeable !== true) continue;
   eligible.push({
     id: d.id,
     date: g.date,
@@ -129,7 +129,12 @@ for (const g of eligible) {
   if (!snaps.length) {
     cause = 'h1_no_snapshots';
   } else {
-    const first = snaps[0]; // finalizeDayImpl's openerSnap = snapDocs[0]
+    const prePitch = snaps.filter((s) => s.preGame !== false && Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 0);
+    const first = prePitch[0];
+    if (!first) {
+      record(g, 'h1_no_pregame_snapshot', {...detail, recoverable: false});
+      continue;
+    }
     const p = first.consensus ? impliedOverProb(first.consensus.overDec, first.consensus.underDec) : null;
     if (p == null) cause = 'h1_no_consensus';
     else if (p === 0.5) cause = 'h1_even_market';
@@ -137,8 +142,7 @@ for (const g of eligible) {
     detail.firstCapturedAtIso = first.capturedAtIso;
     // Recoverability under the pick-record-independent rule: earliest PRE-PITCH
     // snapshot with usable consensus.
-    const prePitch = snaps.filter((s) => Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 0);
-    const recoverable = prePitch.length > 0 && usableConsensus(prePitch[0]);
+    const recoverable = prePitch.some(usableConsensus);
     detail.recoverable = recoverable;
     if (recoverable) h1Recoverable++;
   }
@@ -151,7 +155,7 @@ function record(g, cause, detail) {
   rows.push({...g, cause, ...detail});
 }
 
-console.log(`\nresolved via current method: ${resolved} of ${eligible.length}`);
+console.log(`\nresolved via legacy pick-record method: ${resolved} of ${eligible.length}`);
 console.log('\n--- cause counts by window ---');
 for (const w of ['sandbox', 'forward']) {
   console.log(`${w}:`, JSON.stringify(counts[w] || {}, null, 1));

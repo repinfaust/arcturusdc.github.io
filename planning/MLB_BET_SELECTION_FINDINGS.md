@@ -518,3 +518,229 @@ No sandbox number is a benchmark (PURPOSE, above).
 **The 2027 evaluation path is now fixed:** when F2's forward sample reaches ~250 selections
 (~May–June 2027), the gate run is one command, its method is frozen, and its output is
 pasted here verbatim. Until then there is nothing to run and nothing to watch.
+
+---
+
+## 2026-12-27 — Preseason audit for 2027 (D-SITE-133)
+
+**Continue collection. Neither forward test has been scored.** No forward correctness,
+push, final score or return fields were requested in this review. All performance figures
+below come from the sandbox ending 16 August. No historical record was modified.
+
+### What the 2026 data establish
+
+The live collection contains 1,023 finals, 834 with a real quote at the two-hour pick’s
+own total. The November opener correction resolves all 519 eligible forward games.
+The counts below use the exact registered thresholds and full-precision probabilities.
+
+| Primary | First game date | Eligible | Selected | Share | Selected with different opening and T-2h totals |
+|---|---|---:|---:|---:|---:|
+| F2 price movement | 17 Aug 2026 | 519 | 135 | 26.0% | 88 |
+| F4b market conviction | 11 Sep 2026 | 237 | 23 | 9.7% | 5 |
+
+- **Overlap.** All 237 eligible F4b games are in the F2 window. Eleven games were
+  selected by both rules. The dates in D-SITE-023 are controlling. Its description of
+  disjoint evaluation windows is factually incorrect. Keep both individual tests and
+  report the overlap. A positive result in both would share evidence. The registered
+  analysis provides no joint 5% error guarantee for a claim that either rule works.
+- **What F2 measures.** In 88/135 selections (65.2%), the probability of going over at
+  the open and at T-2h concerned different totals. A move from 8 to 8.5 can change that
+  probability even if the expected runs barely change. Keep F2 intact. A result alone
+  cannot identify a news effect or isolate movement at a fixed total.
+
+### Why the F4b forecast was wrong
+
+Using the registration commit time (`dd39cee`, 10 September 2026 at 14:55:48 UTC) and
+`finalizedAt` reconstructs the original 278 calibration games. Four more games dated
+10 September finalised later. This accounts for the current 282 before F4b starts.
+
+| Predictor-only calculation | Original 278 | Later 237 |
+|---|---:|---:|
+| Registered comparison to 0.0222 at full precision | 17 (6.1%) | 23 (9.7%) |
+| Would round to 0.0222 while strictly below it | 42 | 26 |
+| Diagnostic only, rounding before comparison | 59 (21.2%) | 49 (20.7%) |
+
+The two empirical order statistics at p80 and p90 are 0.022193211488250597 and
+0.022193211488250653. Both display as 0.0222. Comparing at those raw values reproduces
+the published 59 and 40. Prices of 1.83 and 2.00 in opposite directions reproduce this
+floating-point difference. Neither value passes the literal registered cutoff.
+
+This resolves the apparent compression reported in November. The comparable rates are
+6.1% and 9.7%. Keep **0.0222** exactly and never round the predictor. Do not use the
+21.2% estimate to forecast completion. For future registrations publish the actual
+count selected by the frozen numeric literal, plus a test for ties at the boundary.
+
+### Sandbox evidence
+
+Both versions of the sandbox tables reproduce. With dead-even openers included,
+the following figures use flat one-unit returns on each selection. Pushes contribute
+zero and are excluded from accuracy. F4 is exploratory and distinct from F4b.
+
+| Rule | Selected | Graded | Accuracy (Wilson 95% interval) | Consensus units | Worst units | 1 / mean worst price |
+|---|---:|---:|---|---:|---:|---:|
+| All eligible | 315 | 302 | 53.3% (47.7–58.9) | −1.83 | −6.14 | 54.38% |
+| F2 | 58 | 55 | 50.9% (38.1–63.6) | −3.32 | −3.91 | 54.74% |
+| F4 | 63 | 61 | 59.0% (46.5–70.5) | +4.79 | +4.22 | 55.20% |
+
+The older 51.5% figure used 268 graded games from 281 selections with a resolvable
+opener pick. A single observed hit rate cannot validate probability calibration or
+prove that a bookmaker margin has been recovered. Retain the table reproduction and
+price checks as the evidence of correct implementation. No sandbox interval clears
+the registered floor.
+
+The dashboard also answers a separate question about timing. Among the same 266
+sandbox games with two non-push grades, the opener was correct 126 times (47.4%,
+95% CI 41.4–53.4) and T-2h 137 times (51.5%, 45.5–57.4). The difference is 11 games.
+This comparison requires no EV price. Switching sides helped 63 times and hurt 53.
+A change of total can change correctness without a switch of side, so the two
+differences need not agree.
+
+### What to decide before either one-shot evaluation
+
+1. **Freeze a stopping rule for both studies while blind.** Treat 250 selections as
+   a planning checkpoint only. At the most favourable allowed break-even floor
+   (110/210), 146 wins in 250 graded games have a Wilson lower bound of 52.21%.
+   It takes 147 (58.8%) to clear it. At exactly 55%, 770/1,400 just clears the
+   floor (52.384% lower bound). That is an illustration at an observed rate,
+   not a power calculation. Worse prices raise the hurdle. Pushes reduce graded n.
+   The May–June 2027 date is unsuitable as an automatic trigger.
+2. **Agree on the reporting order.** Prefer a common locked date for both one-shot
+   reports to limit exposure through overlapping games and the six F2 tables. Until
+   then use `node scripts/mlb-evaluate-gates.mjs --counts-only`. The confirmation
+   flags prevent accidental CLI runs. There is no persistent run ledger. Record any
+   authorised evaluation here immediately. No new stopping date or test is adopted.
+3. **Defer the separate weather study.** Its draft still requires approval. If
+   revisited, specify the percentile of absolute wind component for a two-sided
+   rule, convert bearings to radians, and define a paired comparison on the same
+   games and prices. A forecast must already exist at or before the exact odds
+   snapshot used. The nearest snapshot can come from any pass, including a burst.
+   A fetch only in the targeted cron would miss games or use later information.
+
+### Operations and verification
+
+- The live route returned 200 at the STEa access check. All six functions were active
+  on Node 22 with update times within one second on 18 December. The 27 December
+  collector reported zero calls, zero bursts and an off-season skip. The 233 credits
+  are the last observed balance, not a new provider query.
+- Game 823490 had a T-2h snapshot and abstract status Final. The
+  [MLB schedule for 27 September](https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2026-09-27&fields=dates,games,gamePk,status,abstractGameState,detailedState)
+  says Cancelled. Leave it ungraded. The 2026 orphan records also remain unchanged.
+- The [2027 schedule](https://statsapi.mlb.com/api/v1/schedule?sportId=1&startDate=2027-02-01&endDate=2027-04-05&fields=dates,date,games,gameType)
+  first showed S and E on 19 February and R on 24 March. The odds lookup covers two
+  days ahead, so check the collector by 17 February. David chose to keep coverage
+  unchanged. S and E get separate review counts wherever MLB supplies the type.
+  All 519 historical forward games have unrecorded type.
+- Local verification covered the Next production build, `npm run test:mlb` on Node 24,
+  collector tests on Node 22, evaluator self-test, both sandbox methods and an
+  unchanged historical dry run (422 finals, zero writes). The shared Functions
+  entry point has the same 205 lint errors as its original version. The MLB service
+  passes lint. The signed-in production UI was not opened because it still aggregates
+  protected results. Dashboard database queries were verified independently.
+- **Release is outstanding.** Publish the site and deploy all six functions together
+  under D-SITE-030. Record the deployment date. Check the first active slates for
+  schedule misses, rejected doubleheaders, S/E counts, bursts, odds consumption,
+  first-pitch cutoffs and unresolved records using only metadata and predictors.
+
+---
+
+## 2026-12-27 — Independent review of price, direction and prior visibility
+
+**Keep both tests unspent.** David left the proposed end date open. This review
+used the registered predictors, pre-game prices and public schedule metadata.
+The paired outcome calculation was restricted to the 18 July–16 August sandbox.
+
+### What the first review understated
+
+**The price hurdle.** The earlier 58.8% example used the best possible
+break-even floor. For each selected game, take the least favourable real
+T-2h price for the chosen side at that exact total. The estimates below use
+all such selections, including any eventual pushes. No push indicator was
+read. The actual gate will use the prices of graded selections only, after
+the sample closes. Neither the final prices nor the future mix are known.
+
+| Filter | Mean worst decimal quote | Estimated break-even | Graded games assumed | Minimum wins for G3 | Chance of clearing G3 at 58% |
+|---|---:|---:|---:|---:|---:|
+| F2 | 1.81637 | 55.05% | 250 | 154 (61.6%) | 13.8% |
+| F2 | 1.81637 | 55.05% | 600 | 355 (59.2%) | 29.6% |
+| F4b | 1.78609 | 55.99% | 250 | 156 (62.4%) | 8.9% |
+| F4b | 1.78609 | 55.99% | 130 | 84 (64.6%) | 7.4% |
+
+The last column is the exact binomial upper tail from the stated minimum
+wins, assuming independent games with a constant 58% probability and the
+estimated price hurdle held fixed. It describes the Wilson gate alone. Passing
+all five can only be less likely or equally likely under those assumptions.
+An observed 55% falls short of both estimated break-even rates regardless of
+sample size. A true underlying 55% process can still produce a higher observed
+rate by chance.
+
+Treat 600 and 130 as scenarios. A selection can push, and the 2027 selection
+rates are unknown. For example, 1,800 more eligible games at the respective
+2026 forward selection rates would bring F2 to roughly 603 selections and
+F4b to 198. At F4b's 6.1% calibration rate it would instead reach about 133.
+The smaller test has limited power under these scenarios. Failing to clear
+the gates would leave the effect unproven.
+
+**Direction.** Of 135 F2 selections, 47 kept the opening total and 88 moved.
+In 83 of those 88, the change in P(Over) had the opposite sign to the change
+in total. In 73 of 88, the T-2h side was Under after a rise or Over after a fall.
+That is 54.1% of all F2 selections. The two counts answer different questions.
+A probability can fall while remaining above 0.5.
+
+F2 measures how the later market lean performs after a large absolute change
+in the quoted probability. Its definition never required following the total's
+direction. Do not infer that following new information works or fails from F2.
+Keep it frozen. A future test of following a move would need a separately
+registered definition of direction, comparable quotes and a fresh sample.
+No new filter was added.
+
+**Paired comparison.** Across the 266 sandbox games graded at both times,
+64 changed from wrong to correct and 53 from correct to wrong. The exact
+two-sided paired test gives p = 0.3553, using 117 discordant games and a
+binomial null probability of 0.5. The evidence is compatible with chance.
+The earlier 63 helped and 53 hurt count only switches of side. A total
+change without a side switch accounts for the extra improvement.
+
+### Exposure and data quality
+
+- **Historical blinding was incomplete.** At commit `378bcdf`, the signed-in
+  dashboard fetched all tenant game documents. It aggregated opener and T-2h
+  accuracy from 18 July onward and displayed individual grades and actual
+  totals. That included forward games. It did not report F2 or F4b separately.
+  The old evaluator and diagnostic also fetched whole documents before
+  filtering in memory. Earlier claims of complete blindness should be read
+  with this limitation. Access was possible. Who viewed the results, and
+  whether those results influenced anyone, cannot be established from source.
+  Neither registered gate was run in this review. Preserve this disclosure
+  with any eventual report. The revised viewer and projected queries protect
+  routine use after release. They do not change underlying Firestore permissions.
+- **Doubleheaders.** The [official MLB schedule](https://statsapi.mlb.com/api/v1/schedule?sportId=1&startDate=2026-08-17&endDate=2026-10-31&fields=dates,date,games,gamePk,gameDate,doubleHeader,gameNumber,teams,home,away,team,name)
+  matched all 519 eligible game IDs. Grouping by the old key of home, away
+  and New York game date found 16 schedule entries in repeated matchups.
+  Eight were eligible (824478, 823176, 823501, 824387, 823494, 824784,
+  823489, 824706). Neither primary selected any of the eight as recorded.
+  This establishes exposure to the collision, not which individual prices
+  were affected or which selections might have been missed. Leave them in
+  the original record and flag the limitation for the all-game comparison.
+
+### Status and proposal
+
+The first local revision incorrectly treated a newly named starter as a
+replacement. Two regression tests reproduced the fault. Announcements now
+advance tracking without generating a change event or using a burst. Scratching
+or replacing a named starter still triggers the normal material-event path.
+Each T-2h candidate retains the probable starters from its own schedule read.
+Older captures retain as-of event replay. No new provider calls are needed.
+
+The outcome-free command `node scripts/mlb-evaluate-gates.mjs --counts-only`
+now reproduces the price and direction diagnostics. All 28 MLB tests passed
+on Node 24, including all 18 collector tests also run on Node 22. No deployment
+or production write was made.
+
+**Proposal only, explicitly left undecided by David.** The
+[MLB schedule](https://statsapi.mlb.com/api/v1/schedule?sportId=1&startDate=2027-09-01&endDate=2027-10-31&fields=dates,date,games,gameType)
+currently lists 26 September 2027 as the last regular-season date. One option
+is to lock both tests through that New York game date inclusive, reconcile
+outstanding statuses, then report both once without extending after seeing
+results. No cutoff, automatic evaluation, closure or new registration has
+been adopted. The immediate release priority remains the protected dashboard,
+followed by the six-function bundle before paid polling can resume.

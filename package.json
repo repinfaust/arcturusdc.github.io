@@ -14,6 +14,7 @@
     "paygo:seed-docs": "node scripts/seed-paygo-poc-docs.js",
     "test:rules": "firebase emulators:exec --only firestore,storage \"jest --config jest.rules.config.js\"",
     "test:catalogue": "node scripts/run-node-tests.mjs catalogue",
+    "test:mlb": "node scripts/run-node-tests.mjs mlb",
     "test:orbit": "node scripts/run-node-tests.mjs orbit --setup=fakes/loader.mjs",
     "test:mandrake-deletion": "node scripts/run-node-tests.mjs mandrake-deletion --setup=register.mjs"
   },

@@ -5,12 +5,12 @@
  *
  * Collects sequenced pre-game data that history cannot buy: timestamped total-line
  * snapshots (The Odds API) + game events (MLB Stats API: lineups, pitcher scratches,
- * status/time changes). No predictions, no picks, NO LLM. Functions write, clients read.
+ * status/time changes). Grades the market's own lean. Functions write, clients read.
  *
  * Founding rules (inherited from WC26, DECISIONS D-SITE-007 / 2026-06-21):
  *  - No fabricated data, ever. Reject malformed rows; never write a guessed value.
  *  - Fail-closed: on API failure, log to meta and skip; single retry max, no storms.
- *  - Budget guard: never exceed the Odds API free tier; reserve credits for WC26.
+ *  - Budget guard: reserve the dedicated MLB key's last credits for closes.
  */
 const admin = require('firebase-admin');
 
@@ -23,12 +23,11 @@ const collections = {
   meta: 'mlb_meta',
 };
 
-// The Odds API — shared key with WC26 (WC26 ends at the tournament final; budget frees).
+// The Odds API — dedicated MLB key since D-SITE-010.
 const ODDS_BASE = 'https://api.the-odds-api.com/v4';
 const MLB_SPORT_KEY = 'baseball_mlb';
 const MLB_STATS_BASE = 'https://statsapi.mlb.com/api/v1';
 
-// Budget: reserve credits so a shared WC26 key is never starved by this study.
 const RESERVE_CREDITS = 50; // below this remaining, skip non-close passes
 const BURST_CAP_PER_DAY = 3; // max event-triggered extra odds passes per day
 const LINE_MIN = 4; // reject absurd totals (suspended/garbage)
@@ -42,7 +41,7 @@ const todayNY = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America
 // Must be used for the `date` field instead of the collection date: the odds
 // feed surfaces games 1-2 days early, and filing those under the day they were
 // first seen orphans them from the finalizer and the T-2h pass (D-SITE-011).
-const dayNY = (iso) => (iso ?
+const dayNY = (iso) => (Number.isFinite(Date.parse(iso)) ?
   new Date(iso).toLocaleDateString('en-CA', {timeZone: 'America/New_York'}) : null);
 const addDaysNY = (date, n) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -73,7 +72,7 @@ const round2 = (n) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : null);
 
 // De-vigged P(Over): normalize 1/overDec, 1/underDec to sum to 1, removing the book's margin.
 function impliedOverProb(overDec, underDec) {
-  if (!Number.isFinite(overDec) || !Number.isFinite(underDec) || overDec <= 0 || underDec <= 0) return null;
+  if (!Number.isFinite(overDec) || !Number.isFinite(underDec) || overDec <= 1 || underDec <= 1) return null;
   const po = 1 / overDec; const pu = 1 / underDec;
   const total = po + pu;
   return total > 0 ? po / total : null;
@@ -226,8 +225,13 @@ async function fetchSchedule(date, {lineups = false, throughDate = null} = {}) {
   if (!res.ok) throw new Error(`MLB schedule HTTP ${res.status}`);
   const j = await res.json();
   const out = [];
-  for (const d of j.dates || []) {
-    for (const g of d.games || []) {
+  if (!Array.isArray(j?.dates)) throw new Error('Invalid MLB schedule');
+  for (const d of j.dates) {
+    if (!Array.isArray(d.games)) throw new Error('Invalid MLB schedule day');
+    for (const g of d.games) {
+      if (!g?.gamePk || !g.teams?.home?.team?.name || !g.teams?.away?.team?.name || !dayNY(g.gameDate)) {
+        throw new Error('Missing MLB game identity or first pitch');
+      }
       out.push(g);
     }
   }
@@ -241,10 +245,14 @@ async function fetchMlbTotals(apiKey) {
   const res = await fetch(url, {cache: 'no-store'});
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(`Odds API HTTP ${res.status}: ${body.slice(0, 160)}`);
+    const error = new Error(`Odds API HTTP ${res.status}: ${body.slice(0, 160)}`);
+    error.status = res.status;
+    throw error;
   }
-  const remaining = Number(res.headers?.get?.('x-requests-remaining'));
+  const raw = res.headers.get('x-requests-remaining');
+  const remaining = raw?.trim() ? Number(raw) : null;
   const events = await res.json();
+  if (!Array.isArray(events)) throw new Error('Invalid odds response');
   return {events, remaining: Number.isFinite(remaining) ? remaining : null};
 }
 
@@ -254,21 +262,26 @@ function consensusTotals(ev) {
   const books = {};
   const linePts = [];
   for (const bm of ev.bookmakers) {
-    for (const m of bm.markets || []) {
-      if (m.key !== 'totals') continue;
-      const over = (m.outcomes || []).find((o) => o.name === 'Over');
-      const under = (m.outcomes || []).find((o) => o.name === 'Under');
-      if (over && Number.isFinite(over.point) && over.point > LINE_MIN && over.point < LINE_MAX) {
-        books[bm.key] = {line: over.point, over: round2(over.price), under: round2(under && under.price)};
-        linePts.push(over.point);
-      }
+    if (!bm?.key || !Array.isArray(bm.markets) || books[bm.key]) continue;
+    for (const m of bm.markets) {
+      if (m?.key !== 'totals' || !Array.isArray(m.outcomes)) continue;
+      const over = m.outcomes.find((o) => o?.name === 'Over');
+      const under = m.outcomes.find((o) => o?.name === 'Under');
+      const overPrice = round2(over?.price);
+      const underPrice = round2(under?.price);
+      if (!Number.isFinite(over?.point) || over.point <= LINE_MIN || over.point >= LINE_MAX ||
+          under?.point !== over.point || impliedOverProb(overPrice, underPrice) == null) continue;
+      books[bm.key] = {line: over.point, over: overPrice, under: underPrice};
+      linePts.push(over.point);
+      break;
     }
   }
   const line = medianLine(linePts);
   if (line == null) return null; // no valid book — reject, never guess
   // Consensus prices from the books nearest the consensus line. When books split
   // (e.g. 9.0 vs 9.5 -> median 9.25) no book sits exactly on the median, so take
-  // the books at the modal line closest to it; fall back to all books if needed.
+  // the nearest quoted line (first in feed order for a tie). Such a midpoint
+  // is not EV-gradeable. buildPickEv requires a quote at the pick's own line.
   const allBooks = Object.values(books);
   let priceBooks = allBooks.filter((b) => b.line === line);
   if (!priceBooks.length) {
@@ -282,6 +295,46 @@ function consensusTotals(ev) {
     home: ev.home_team, away: ev.away_team, commenceTime: ev.commence_time,
     consensus: {line, overDec, underDec}, books,
   };
+}
+
+// A matchup can have two MLB gamePks on the same NY date. Only an exact,
+// unique start time can disambiguate a doubleheader. Never guess by proximity.
+function matchSchedule(scheduled, event) {
+  const day = dayNY(event.commenceTime);
+  if (!day) return null;
+  const matches = scheduled.filter((g) => g.teams.away.team.name === event.away &&
+    g.teams.home.team.name === event.home && dayNY(g.gameDate) === day);
+  if (matches.length === 1) return matches[0];
+  const exact = matches.filter((g) => Date.parse(g.gameDate) === Date.parse(event.commenceTime));
+  return exact.length === 1 ? exact[0] : null;
+}
+
+// MLB can label a cancellation as abstractGameState "Final". The detailed
+// status takes precedence. Game type is for review only, never eligibility.
+function gameStatus(g) {
+  if (g.status?.detailedState === 'Cancelled') return 'Cancelled';
+  return g.status?.abstractGameState || null;
+}
+
+// Reserve BEFORE the metered request, not after discarding a paid response.
+// Cron, T-2h and bursts can run together. Never overwrite another pass's counters.
+async function reserveCall(db, metaRef, trigger, retry) {
+  return db.runTransaction(async (tx) => {
+    const meta = (await tx.get(metaRef)).data() || {};
+    const counters = metaForToday(meta);
+    const burst = trigger.startsWith('burst') && !retry;
+    if (burst && counters.burstsUsed >= BURST_CAP_PER_DAY) return {skipped: 'burst-cap-reached'};
+    const remaining = meta.requestsRemaining;
+    if (trigger !== 'cron:close' && Number.isFinite(remaining) && remaining < RESERVE_CREDITS) {
+      tx.set(metaRef, {...counters, lastRun: nowIso(), lastRunNote: `budget_throttle (remaining ${remaining})`,
+        updatedAt: ts()}, {merge: true});
+      return {throttled: true, remaining};
+    }
+    counters.oddsCalls++;
+    if (burst) counters.burstsUsed++;
+    tx.set(metaRef, {tenantId: ARCTURUSDC_TENANT_ID, ...counters, updatedAt: ts()}, {merge: true});
+    return null;
+  });
 }
 
 // ─── T-2h targeted check: free Firestore read; spends an odds credit only when ──
@@ -298,7 +351,7 @@ async function t2hCheckImpl() {
   let dueCount = 0;
   for (const doc of gamesSnap.docs) {
     const g = doc.data();
-    if (g.status === 'final' || g.t2hSnapshotTaken) continue;
+    if (g.status !== 'Preview' || !g.gamePk || !g.opener || g.t2hSnapshotTaken) continue;
     if (!g.scheduledFirstPitch) continue;
     const minsToFP = Math.round((new Date(g.scheduledFirstPitch) - now) / 60000);
     if (minsToFP >= 100 && minsToFP <= 140) dueCount++;
@@ -333,133 +386,103 @@ async function snapshotLinesImpl({trigger = 'cron'} = {}) {
     return {skipped: 'no-api-key'};
   }
 
-  const meta = metaForToday(await readMeta(db));
-
-  // Burst cap enforcement
-  const isBurst = trigger.startsWith('burst');
-  if (isBurst && meta.burstsUsed >= BURST_CAP_PER_DAY) {
-    return {skipped: 'burst-cap-reached'};
-  }
-
   let fetched;
-  try {
-    fetched = await fetchMlbTotals(apiKey);
-  } catch (err) {
-    // single retry, then give up (no storm)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const blocked = await reserveCall(db, metaRef, trigger, attempt > 0);
+    if (blocked) return blocked;
     try {
- fetched = await fetchMlbTotals(apiKey);
-} catch (err2) {
-      await metaRef.set({tenantId: ARCTURUSDC_TENANT_ID, lastError: `odds: ${err2.message}`, lastErrorAt: nowIso(), updatedAt: ts()}, {merge: true});
+      fetched = await fetchMlbTotals(apiKey);
+      break;
+    } catch (err) {
+      if (!attempt && (!err.status || err.status >= 500)) continue;
+      await metaRef.set({tenantId: ARCTURUSDC_TENANT_ID, lastError: `odds: ${err.message}`, lastErrorAt: nowIso(), updatedAt: ts()}, {merge: true});
       return {skipped: 'odds-fetch-failed'};
     }
   }
 
-  // Budget guard: if running low, only allow close-window passes.
-  if (fetched.remaining != null && fetched.remaining < RESERVE_CREDITS && trigger !== 'cron:close' && !isBurst) {
-    await metaRef.set({tenantId: ARCTURUSDC_TENANT_ID, lastRun: nowIso(), lastRunNote: `budget_throttle (remaining ${fetched.remaining})`, requestsRemaining: fetched.remaining, updatedAt: ts()}, {merge: true});
-    return {throttled: true, remaining: fetched.remaining};
-  }
-
-  // Index scheduled games by matchup for gamePk + first-pitch reconciliation.
-  // The window spans 3 days, so the same matchup recurs across a series: key on
-  // matchup+NY-day and resolve using the odds event's own commence time, never
-  // the collection date. A bare matchup key would collapse a series to its last
-  // game and mis-assign every earlier one (D-SITE-011).
-  const byPairDay = {};
-  for (const g of scheduled) {
-    const key = `${g.teams.away.team.name}|${g.teams.home.team.name}|${dayNY(g.gameDate)}`;
-    byPairDay[key] = g;
-  }
-
   const capturedAtIso = nowIso();
-  let batch = db.batch();
-  let ops = 0; let written = 0; let rejected = 0; let unmatched = 0;
-  for (const ev of fetched.events || []) {
+  const capturedMs = Date.parse(capturedAtIso);
+  const matches = new Map();
+  let rejected = 0; let unmatched = 0;
+  for (const ev of fetched.events) {
     const c = consensusTotals(ev);
     if (!c) {
- rejected++; continue;
-}
-    // Resolve against the day the odds event itself says it commences.
-    const evDay = dayNY(c.commenceTime);
-    const sched = byPairDay[`${c.away}|${c.home}|${evDay}`];
-    // Fail closed: an unresolved matchup is a rejection, not a gamePk-less doc.
-    // Writing one orphans the game from the finalizer and the T-2h pass while
-    // silently capturing what is often the true opener (D-SITE-011).
-    if (!sched || !sched.gamePk) {
-      rejected++; unmatched++;
+      rejected++; continue;
+    }
+    const sched = matchSchedule(scheduled, c);
+    if (!sched) {
+      rejected++; unmatched++; continue;
+    }
+    const id = String(sched.gamePk);
+    if (matches.has(id)) {
+      // Multiple odds events mapped to one fixture. Neither is trustworthy.
+      rejected += matches.get(id) ? 2 : 1;
+      matches.set(id, null);
       continue;
     }
-    const gamePk = sched.gamePk;
-    const firstPitch = sched.gameDate;
-    // File under the NY day the game is PLAYED, not the day it was collected.
-    const gameDate = dayNY(firstPitch) || evDay || date;
-    const id = gameKey(gamePk, c.home, c.away, gameDate);
-    const minsToFP = firstPitch ? Math.round((new Date(firstPitch) - Date.now()) / 60000) : null;
-
-    // snapshot doc (immutable, keyed by game + minute)
-    const snapId = `${id}_${Math.floor(Date.now() / 60000)}`;
-    batch.set(db.collection(collections.snapshots).doc(snapId), {
-      tenantId: ARCTURUSDC_TENANT_ID, gamePk, gameId: id,
-      home: c.home, away: c.away, capturedAt: ts(), capturedAtIso,
-      minutesToFirstPitch: minsToFP, trigger,
-      consensus: c.consensus, books: c.books,
-      requestsRemaining: fetched.remaining,
-    });
-    ops++;
-
-    // game doc: set opener on first sight, always update latest/close-candidate
-    const gRef = db.collection(collections.games).doc(id);
-    const gSnap = await gRef.get();
-    const prev = gSnap.exists ? gSnap.data() : null;
-    const gamePayload = {
-      tenantId: ARCTURUSDC_TENANT_ID, gamePk, gameId: id,
-      date: gameDate, home: c.home, away: c.away,
-      venue: (sched.venue && sched.venue.name) || null,
-      scheduledFirstPitch: firstPitch || null,
-      probablePitchers: {
-        home: sched.teams.home.probablePitcher ? {id: sched.teams.home.probablePitcher.id, name: sched.teams.home.probablePitcher.fullName} : null,
-        away: sched.teams.away.probablePitcher ? {id: sched.teams.away.probablePitcher.id, name: sched.teams.away.probablePitcher.fullName} : null,
-      },
-      status: (sched.status && sched.status.abstractGameState) || null,
-      latest: {line: c.consensus.line, overDec: c.consensus.overDec, underDec: c.consensus.underDec, capturedAt: capturedAtIso},
-      updatedAt: ts(),
-    };
-    if (!prev || !prev.opener) {
-      gamePayload.opener = {
-        line: c.consensus.line, overDec: c.consensus.overDec, underDec: c.consensus.underDec, capturedAt: capturedAtIso,
-        // Pitchers as known at the exact moment the opener was captured — the "pick as of open"
-        // reference point. Frozen once; never overwritten by later passes (unlike probablePitchers above).
-        pitchers: gamePayload.probablePitchers,
-      };
-    }
-    // Mark T-2h as captured once a snapshot actually lands in the 100-140 min window,
-    // so the t2hCheck pass (below) stops re-triggering an odds call for this game.
-    if (!prev || !prev.t2hSnapshotTaken) {
-      if (Number.isFinite(minsToFP) && minsToFP >= 100 && minsToFP <= 140) {
-        gamePayload.t2hSnapshotTaken = true;
-      }
-    }
-    batch.set(gRef, gamePayload, {merge: true});
-    ops += 2; written++;
-    if (ops >= 400) {
- await batch.commit(); batch = db.batch(); ops = 0;
-}
+    matches.set(id, {id, c, sched});
   }
 
-  meta.oddsCalls += 1;
-  if (isBurst) meta.burstsUsed += 1;
-  batch.set(metaRef, {
-    tenantId: ARCTURUSDC_TENANT_ID, day: meta.day, oddsCalls: meta.oddsCalls, burstsUsed: meta.burstsUsed,
-    lastRun: nowIso(), lastRunNote: `${trigger}: ${written} games, ${rejected} rejected, ${unmatched} unmatched`,
-    lastUnmatched: unmatched,
-    requestsRemaining: fetched.remaining, updatedAt: ts(), lastError: null,
+  // One time basis for the entire response. Concurrent passes can share a
+  // minute, but must never replace a frozen opener or its source snapshot.
+  const results = await Promise.all([...matches.values()].filter(Boolean).map(({id, c, sched}) => {
+    const gamePk = sched.gamePk;
+    const firstPitch = sched.gameDate;
+    const gameDate = dayNY(firstPitch);
+    const minsToFP = Math.round((Date.parse(firstPitch) - capturedMs) / 60000);
+    const status = gameStatus(sched);
+    const preGame = capturedMs < Date.parse(firstPitch) && status === 'Preview';
+    const inT2hWindow = preGame && minsToFP >= 100 && minsToFP <= 140;
+    const pitchers = probablePitchers(sched);
+    const snapId = `${id}_${Math.floor(capturedMs / 60000)}`;
+    const snapRef = db.collection(collections.snapshots).doc(snapId);
+    const gRef = db.collection(collections.games).doc(id);
+    return db.runTransaction(async (tx) => {
+      const [existing, game] = await tx.getAll(snapRef, gRef);
+      const prev = game.data();
+      if (existing.exists || prev?.status === 'final') return false;
+      tx.create(snapRef, {
+        tenantId: ARCTURUSDC_TENANT_ID, gamePk, gameId: id,
+        home: c.home, away: c.away, capturedAt: ts(), capturedAtIso,
+        minutesToFirstPitch: minsToFP, preGame, trigger,
+        // A first announcement needs no burst. Preserve the schedule as known
+        // at each candidate T-2h capture, before any later replacements.
+        ...(inT2hWindow ? {pitchers} : {}),
+        consensus: c.consensus, books: c.books, requestsRemaining: fetched.remaining,
+      });
+      const quote = {...c.consensus, capturedAt: capturedAtIso};
+      const gamePayload = {
+        tenantId: ARCTURUSDC_TENANT_ID, gamePk, gameId: id,
+        date: gameDate, gameType: sched.gameType || null, home: c.home, away: c.away,
+        venue: sched.venue?.name || null, scheduledFirstPitch: firstPitch,
+        probablePitchers: pitchers, status, latest: quote, updatedAt: ts(),
+      };
+      if (preGame && !prev?.opener) {
+        gamePayload.opener = {...quote, pitchers: gamePayload.probablePitchers};
+      }
+      if (inT2hWindow) gamePayload.t2hSnapshotTaken = true;
+      tx.set(gRef, gamePayload, {merge: true});
+      return true;
+    });
+  }));
+  const written = results.filter(Boolean).length;
+  const skipped = results.length - written;
+  await metaRef.set({
+    tenantId: ARCTURUSDC_TENANT_ID, lastRun: nowIso(),
+    lastRunNote: `${trigger}: ${written} games, ${rejected} rejected, ${unmatched} unmatched, ${skipped} already captured or final`,
+    lastUnmatched: unmatched, updatedAt: ts(), lastError: null,
+    ...(fetched.remaining != null ? {requestsRemaining: fetched.remaining} : {}),
   }, {merge: true});
-  await batch.commit();
-  return {written, rejected, unmatched, trigger, remaining: fetched.remaining};
+  return {written, rejected, unmatched, skipped, trigger, remaining: fetched.remaining};
+}
+
+function probablePitchers(g) {
+  const pitcher = (p) => p?.id ? {id: p.id, name: p.fullName || null} : null;
+  return {home: pitcher(g.teams.home.probablePitcher), away: pitcher(g.teams.away.probablePitcher)};
 }
 
 // ─── Event poll: free MLB Stats API; detect lineups / scratches / status ──────
-function lineupNames(sideLineup, boxLineups, side) {
+function lineupNames(boxLineups, side) {
   // MLB lineups hydrate: game.lineups.{homePlayers|awayPlayers} -> [{fullName}]
   const arr = boxLineups && boxLineups[side === 'home' ? 'homePlayers' : 'awayPlayers'];
   if (Array.isArray(arr) && arr.length) return arr.map((p) => p.fullName);
@@ -488,23 +511,28 @@ async function pollGameDataImpl() {
     const prev = snap.exists ? snap.data() : {};
     const track = prev.tracking || {};
 
-    // pitcher change
+    if (prev.status === 'final') continue;
+    // Keep the poll's baseline separate from latest odds. Otherwise the next
+    // snapshot can swallow a scratch, or every poll can repeat the same one.
+    const pitchers = probablePitchers(g);
+    const previous = track.pitchers || prev.opener?.pitchers || prev.probablePitchers;
     for (const side of ['home', 'away']) {
-      const cur = g.teams[side].probablePitcher;
-      const curId = cur ? cur.id : null;
-      const prevId = prev.probablePitchers && prev.probablePitchers[side] ? prev.probablePitchers[side].id : undefined;
-      if (prevId !== undefined && curId !== prevId) {
+      const cur = pitchers[side];
+      // Only a previously named starter can be scratched or replaced.
+      // A first announcement advances tracking below without spending a burst.
+      const old = previous?.[side];
+      if (old?.id != null && old.id !== cur?.id) {
         batch.set(db.collection(collections.events).doc(), {
           tenantId: ARCTURUSDC_TENANT_ID, gameId: id, gamePk: g.gamePk, type: 'pitcher_change',
           detectedAt: ts(), detectedAtIso: nowIso(), granularityMin: 30,
-          payload: {side, old: prev.probablePitchers[side], new: cur ? {id: cur.id, name: cur.fullName} : null},
+          payload: {side, old, new: cur},
         });
         events++; material = true;
       }
     }
     // lineup posted (first time we see a batting order)
     for (const side of ['home', 'away']) {
-      const names = lineupNames(null, g.lineups, side);
+      const names = lineupNames(g.lineups, side);
       const already = track[`lineup_${side}`];
       if (names && !already) {
         batch.set(db.collection(collections.events).doc(), {
@@ -517,7 +545,7 @@ async function pollGameDataImpl() {
       }
     }
     // status / first-pitch time change
-    const curStatus = g.status && g.status.abstractGameState;
+    const curStatus = gameStatus(g);
     if (prev.status && curStatus && curStatus !== prev.status) {
       batch.set(db.collection(collections.events).doc(), {
         tenantId: ARCTURUSDC_TENANT_ID, gameId: id, gamePk: g.gamePk, type: 'status_change',
@@ -526,7 +554,12 @@ async function pollGameDataImpl() {
       });
       events++;
     }
-    const statusPayload = {tracking: track, updatedAt: ts()};
+    track.pitchers = pitchers;
+    const statusPayload = {
+      tenantId: ARCTURUSDC_TENANT_ID, gameId: id, gamePk: g.gamePk,
+      date: dayNY(g.gameDate), gameType: g.gameType || null, home: g.teams.home.team.name, away: g.teams.away.team.name,
+      scheduledFirstPitch: g.gameDate, tracking: track, probablePitchers: pitchers, updatedAt: ts(),
+    };
     if (curStatus) statusPayload.status = curStatus;
     batch.set(gRef, statusPayload, {merge: true});
   }
@@ -541,27 +574,41 @@ async function pollGameDataImpl() {
     }
   }
   await db.collection(collections.meta).doc('collector').set(
-    {tenantId: ARCTURUSDC_TENANT_ID, lastPoll: nowIso(), lastPollEvents: events, updatedAt: ts()}, {merge: true});
+    {tenantId: ARCTURUSDC_TENANT_ID, lastPoll: nowIso(), lastPollError: null, lastPollEvents: events, updatedAt: ts()}, {merge: true});
   return {events, burst};
 }
 
 // ─── Finalizer: yesterday's finals + close + move summary ─────────────────────
+function pickSnapshots(snapDocs) {
+  // Old snapshots have minutes only. For new ones also require the exact
+  // capture-time check: Math.round(-0.4) is -0, which passes >= 0.
+  const pre = snapDocs.filter((s) => s.preGame !== false && Number.isFinite(s.minutesToFirstPitch) &&
+    s.minutesToFirstPitch >= 0 && Number.isFinite(Date.parse(s.capturedAtIso)) &&
+    Number.isFinite(s.consensus?.line) && impliedOverProb(s.consensus.overDec, s.consensus.underDec) != null)
+    .sort((a, b) => a.capturedAtIso.localeCompare(b.capturedAtIso));
+  const t2hSnap = pre.filter((s) => s.minutesToFirstPitch >= 100 && s.minutesToFirstPitch <= 140)
+    .sort((a, b) => Math.abs(a.minutesToFirstPitch - 120) - Math.abs(b.minutesToFirstPitch - 120))[0];
+  return {openerSnap: pre[0] || null, closeSnap: pre.at(-1) || null, t2hSnap: t2hSnap || null};
+}
+
 async function finalizeDayImpl() {
   const db = admin.firestore();
-  // yesterday NY
-  const y = new Date(Date.now() - 24 * 3600 * 1000).toLocaleDateString('en-CA', {timeZone: 'America/New_York'});
+  const y = addDaysNY(todayNY(), -1);
+  const metaRef = db.collection(collections.meta).doc('collector');
   let games;
   try {
- games = await fetchSchedule(y);
-} catch (err) {
- return {skipped: `schedule ${err.message}`};
-}
+    games = await fetchSchedule(y);
+  } catch (err) {
+    await metaRef.set({tenantId: ARCTURUSDC_TENANT_ID, lastFinalizeError: err.message,
+      lastFinalizeErrorAt: nowIso(), updatedAt: ts()}, {merge: true});
+    return {skipped: `schedule ${err.message}`};
+  }
 
   let finalized = 0;
   for (const g of games) {
-    if (!g.status || g.status.abstractGameState !== 'Final') continue;
+    if (gameStatus(g) !== 'Final') continue;
     const ar = g.teams.away.score; const hr = g.teams.home.score;
-    if (typeof ar !== 'number' || typeof hr !== 'number') continue;
+    if (!Number.isInteger(ar) || !Number.isInteger(hr) || ar < 0 || hr < 0) continue;
     const id = gameKey(g.gamePk, g.teams.home.team.name, g.teams.away.team.name, y);
     const gRef = db.collection(collections.games).doc(id);
     const snap = await gRef.get();
@@ -575,25 +622,15 @@ async function finalizeDayImpl() {
     // can land far from the pre-game number. Filtering on minutesToFirstPitch >= 0 is
     // therefore mandatory, not defensive (D-SITE-014).
     const allSnaps = await db.collection(collections.snapshots).where('gameId', '==', id).get();
-    const snapDocs = allSnaps.docs.map((d) => d.data()).sort((a, b) => String(a.capturedAtIso).localeCompare(String(b.capturedAtIso)));
-    const preGameSnaps = snapDocs.filter((s) => Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 0);
-    // Fail closed: with no pre-game snapshot there is no closing line. Fall through to
-    // any previously stored close rather than reaching for an in-play price.
-    const closeSnap = preGameSnaps.length ? preGameSnaps[preGameSnaps.length - 1] : null;
+    const snapDocs = allSnaps.docs.map((d) => d.data());
+    const {openerSnap, closeSnap, t2hSnap} = pickSnapshots(snapDocs);
     const nSnaps = snapDocs.length;
     const eventsSnap = await db.collection(collections.events).where('gameId', '==', id).get();
     const gameEvents = eventsSnap.docs.map((d) => d.data());
     const nEvents = gameEvents.length;
-    const pitcherChangeEvents = gameEvents.filter((e) => e.type === 'pitcher_change');
+    const pitcherChangeEvents = gameEvents.filter((e) => e.type === 'pitcher_change' &&
+      openerSnap && e.detectedAtIso > openerSnap.capturedAtIso);
 
-    // T-2h pick: snapshot closest to (but not after) 120 minutes-to-first-pitch,
-    // graded on whether its de-vigged P(Over) side matches the real final total.
-    // Opener pick: same grading, applied to the very first snapshot instead.
-    // Correct-side accuracy only — not a value/EV claim, never a recommendation to bet.
-    const openerSnap = snapDocs[0] || null;
-    const t2hSnap = snapDocs
-      .filter((s) => Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 100 && s.minutesToFirstPitch <= 140)
-      .sort((a, b) => Math.abs(a.minutesToFirstPitch - 120) - Math.abs(b.minutesToFirstPitch - 120))[0] || null;
     const openerPick = buildPick(openerSnap, ar + hr);
     const t2hPick = buildPick(t2hSnap, ar + hr);
     const revisionOutcome = buildRevisionOutcome(openerPick, t2hPick);
@@ -605,26 +642,30 @@ async function finalizeDayImpl() {
     const openerEv = buildPickEv(openerSnap, openerPick);
     const t2hEv = buildPickEv(t2hSnap, t2hPick);
 
-    // Starting pitchers as known at each pick point — reconstructed by replaying
-    // pitcher_change events up to each snapshot's timestamp, starting from the
-    // pitchers frozen at opener capture (see snapshotLinesImpl).
+    // Never use today's latest pitchers for a historical capture. Legacy
+    // snapshots lack pitchers and still use the original as-of event replay.
     const openerPitchers = (prev && prev.opener && prev.opener.pitchers) || null;
     const pitchersAtOpener = openerSnap ? pitchersAsOf(openerPitchers, pitcherChangeEvents, openerSnap.capturedAtIso) : openerPitchers;
-    const pitchersAtT2h = t2hSnap ? pitchersAsOf(openerPitchers, pitcherChangeEvents, t2hSnap.capturedAtIso) : null;
+    const pitchersAtT2h = t2hSnap ? t2hSnap.pitchers ??
+      pitchersAsOf(openerPitchers, pitcherChangeEvents, t2hSnap.capturedAtIso) : null;
     const pitcherChangedBeforeT2h = !!(pitchersAtT2h && pitchersAtOpener && (
       (pitchersAtT2h.home && pitchersAtOpener.home && pitchersAtT2h.home.id !== pitchersAtOpener.home.id) ||
       (pitchersAtT2h.away && pitchersAtOpener.away && pitchersAtT2h.away.id !== pitchersAtOpener.away.id)
     ));
 
-    const opener = prev && prev.opener ? prev.opener.line : null;
-    const close = closeSnap ? closeSnap.consensus.line : (prev && prev.latest ? prev.latest.line : null);
+    const opener = openerSnap?.consensus.line;
+    // D-SITE-014: latest can be live. Only a stored close may survive a retry.
+    const close = closeSnap ? {line: closeSnap.consensus.line, capturedAt: closeSnap.capturedAtIso} : prev?.close || null;
     await gRef.set({
-      tenantId: ARCTURUSDC_TENANT_ID, status: 'final',
+      tenantId: ARCTURUSDC_TENANT_ID, gameId: id, gamePk: g.gamePk, status: 'final',
+      date: prev?.date || dayNY(g.gameDate), gameType: g.gameType || prev?.gameType || null,
+      home: g.teams.home.team.name, away: g.teams.away.team.name,
+      scheduledFirstPitch: prev?.scheduledFirstPitch || g.gameDate,
       finalTotal: ar + hr, awayRuns: ar, homeRuns: hr,
-      close: close != null ? {line: close, capturedAt: closeSnap ? closeSnap.capturedAtIso : null} : (prev && prev.close) || null,
-      moveSummary: (opener != null && close != null) ? {
-        delta: round2(close - opener), nSnapshots: nSnaps, nEvents,
-        openerToActual: round2((prev.finalTotal != null ? prev.finalTotal : ar + hr) - opener),
+      close,
+      moveSummary: (opener != null && Number.isFinite(close?.line)) ? {
+        delta: round2(close.line - opener), nSnapshots: nSnaps, nEvents,
+        openerToActual: round2(ar + hr - opener),
       } : null,
       openerPick: openerPick ? {...openerPick, ev: openerEv, evGradeable: !!openerEv} : null,
       t2hPick: t2hPick ? {...t2hPick, ev: t2hEv, evGradeable: !!t2hEv} : null,
@@ -636,9 +677,12 @@ async function finalizeDayImpl() {
     }, {merge: true});
     finalized++;
   }
-  // reset the per-day burst/odds counter for the new day
-  await db.collection(collections.meta).doc('collector').set(
-    {tenantId: ARCTURUSDC_TENANT_ID, day: todayNY(), oddsCalls: 0, burstsUsed: 0, lastFinalize: nowIso(), lastFinalized: finalized, updatedAt: ts()}, {merge: true});
+  // A retry during today's slate must not reset the budget a second time.
+  await db.runTransaction(async (tx) => {
+    const meta = (await tx.get(metaRef)).data() || {};
+    tx.set(metaRef, {tenantId: ARCTURUSDC_TENANT_ID, ...metaForToday(meta), lastFinalize: nowIso(),
+      lastFinalizeError: null, lastFinalized: finalized, updatedAt: ts()}, {merge: true});
+  });
   return {finalized};
 }
 
@@ -665,6 +709,9 @@ module.exports = {
   medianLine,
   median,
   gameKey,
+  consensusTotals,
+  matchSchedule,
+  pickSnapshots,
   impliedOverProb,
   buildPick,
   toAmerican,

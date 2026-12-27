@@ -2,43 +2,47 @@
 
 /*
  * MLB Line-Movement Study — read-only viewer (D-SITE-008).
- * Core question: does re-picking Over/Under at T-2h (using late info — confirmed
- * starters, latest market price) beat picking at the open? Correct-side accuracy
- * only — NOT a value/EV claim, no recommendation, no LLM.
+ * The market price alone determines the side. Forward results remain blind
+ * until the registered offline evaluations (D-SITE-022, D-SITE-023, D-SITE-090).
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTenant } from '@/contexts/TenantContext';
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, getCountFromServer, getDoc, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { sandboxDates, studyView } from './study.mjs';
 
 const ARCTURUSDC_TENANT_ID = 'FqhckqMaorJMAQ6B29mP';
-
-// Clean study window. Line capture only reached full slate coverage on 2026-07-18;
-// 07-16/17 games were finalized with no snapshots and can never be pick-graded, so
-// the record and table begin here. Earlier finals are counted only as a muted total.
-const STUDY_START_DATE = '2026-07-18';
-// A non-final game whose first pitch is more than this far in the past is stuck
-// (postponed/suspended, never re-reported Final) and is dropped from "Upcoming".
-const STALE_UPCOMING_MS = 24 * 60 * 60 * 1000;
 
 /* ── data load ─────────────────────────────────────────────────────────────── */
 async function loadStudyData() {
   if (!db) throw new Error('Firebase client database is unavailable in this environment.');
   const tf = where('tenantId', '==', ARCTURUSDC_TENANT_ID);
-  const [gamesSnap, metaDoc] = await Promise.all([
-    getDocs(query(collection(db, 'mlb_games'), tf)),
+  const gamesRef = collection(db, 'mlb_games');
+  const finals = query(gamesRef, tf, where('status', '==', 'final'));
+  // Only counts cross the forward boundary. Use the 30 exact sandbox dates
+  // so the read stays tenant-scoped using the existing Firestore indexes.
+  const countType = (type) => getCountFromServer(query(finals, where('gameType', '==', type)));
+  const [sandbox, pending, total, eligible, spring, exhibition, metaDoc] = await Promise.all([
+    getDocs(query(gamesRef, tf, where('date', 'in', sandboxDates))),
+    getDocs(query(gamesRef, tf, where('status', 'in', ['Preview', 'Live', 'Final']))),
+    getCountFromServer(finals),
+    getCountFromServer(query(finals, where('t2hPick.evGradeable', '==', true))),
+    countType('S'),
+    countType('E'),
     getDoc(doc(db, 'mlb_meta', 'collector')),
   ]);
-  const games = gamesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const games = [...sandbox.docs, ...pending.docs].map((d) => ({ id: d.id, ...d.data() }));
   const meta = metaDoc.exists() ? metaDoc.data() : null;
-  return { games, meta };
+  return {
+    games, meta, finals: total.data().count, priced: eligible.data().count,
+    spring: spring.data().count, exhibition: exhibition.data().count,
+  };
 }
 
 /* ── helpers ───────────────────────────────────────────────────────────────── */
-const fmtLine = (v) => (Number.isFinite(v) ? v.toFixed(1) : '—');
+const fmtLine = (v) => (Number.isFinite(v) ? String(v) : '—');
 const pct = (n, d) => (d > 0 ? `${((n / d) * 100).toFixed(1)}%` : '—');
-const hasPick = (p) => p && p.side != null;
 
 function pitcherLabel(pitchers) {
   if (!pitchers) return 'SP not yet known';
@@ -50,6 +54,7 @@ function pitcherLabel(pitchers) {
 function PickCell({ pick }) {
   if (!pick) return <span className="text-neutral-400">—</span>;
   if (pick.push) return <span className="text-neutral-500">push</span>;
+  if (typeof pick.correct !== 'boolean') return <span className="text-neutral-500">ungraded</span>;
   return (
     <span className={pick.correct ? 'text-emerald-600' : 'text-rose-600'}>
       {pick.side} {fmtLine(pick.line)} ({pick.correct ? 'correct' : 'wrong'})
@@ -74,7 +79,7 @@ export default function MLBClient() {
 
 function AccessGate({ children }) {
   const { availableTenants, loading, error, isSuperAdmin } = useTenant();
-  const hasAccess = isSuperAdmin || (availableTenants && availableTenants.length > 0);
+  const hasAccess = isSuperAdmin || availableTenants?.some((tenant) => tenant.id === ARCTURUSDC_TENANT_ID);
 
   if (loading) {
     return (
@@ -91,7 +96,7 @@ function AccessGate({ children }) {
         <p className="text-sm uppercase tracking-widest text-neutral-500">STEa Access Required</p>
         <h1 className="mt-1 text-2xl font-extrabold">MLB Line-Movement Study</h1>
         <p className="mt-2 text-neutral-600">
-          Available to any signed-in STEa member.
+          This study requires ArcturusDC workspace access.
           {error ? ` Access lookup returned: ${error}` : ' Sign in with an authorised account to continue.'}
         </p>
         <a
@@ -125,51 +130,7 @@ function Study() {
     return () => { alive = false; };
   }, []);
 
-  const { pickGraded, excludedCount, upcoming } = useMemo(() => {
-    const pg = [];
-    let excluded = 0;
-    const up = [];
-    const staleBefore = Date.now() - STALE_UPCOMING_MS;
-    for (const game of state.games) {
-      const isFinal = game.status === 'final' || game.finalTotal != null;
-      if (!isFinal) {
-        // Drop games stuck non-final long past their first pitch (postponed/suspended
-        // games MLB never re-reports as Final) so the Upcoming list stays truthful.
-        const fp = game.scheduledFirstPitch ? Date.parse(game.scheduledFirstPitch) : NaN;
-        if (Number.isFinite(fp) && fp < staleBefore) continue;
-        up.push(game);
-        continue;
-      }
-      // Clean study window only: a game counts toward the record if it was finalized
-      // on/after STUDY_START_DATE (when line capture had full slate coverage) AND the
-      // finalizer actually built a pick from a snapshot. Everything earlier is noise
-      // (2026-07-16/17 finalized before line capture began) — see D-SITE-008 f/u 4.
-      if (String(game.date || '') >= STUDY_START_DATE && (hasPick(game.openerPick) || hasPick(game.t2hPick))) {
-        pg.push(game);
-      } else {
-        excluded++;
-      }
-    }
-    pg.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-    up.sort((a, b) => String(a.scheduledFirstPitch || '').localeCompare(String(b.scheduledFirstPitch || '')));
-    return { pickGraded: pg, excludedCount: excluded, upcoming: up };
-  }, [state.games]);
-
-  const summary = useMemo(() => {
-    let openerGraded = 0; let openerCorrect = 0;
-    let t2hGraded = 0; let t2hCorrect = 0;
-    let improved = 0; let worsened = 0; let unchanged = 0; let pitcherChanged = 0;
-    for (const g of pickGraded) {
-      const op = g.openerPick; const tp = g.t2hPick;
-      if (op && !op.push && op.correct != null) { openerGraded++; if (op.correct) openerCorrect++; }
-      if (tp && !tp.push && tp.correct != null) { t2hGraded++; if (tp.correct) t2hCorrect++; }
-      if (g.revisionOutcome === 'improved') improved++;
-      else if (g.revisionOutcome === 'worsened') worsened++;
-      else if (g.revisionOutcome === 'unchanged') unchanged++;
-      if (g.pitcherChangedBeforeT2h) pitcherChanged++;
-    }
-    return { openerGraded, openerCorrect, t2hGraded, t2hCorrect, improved, worsened, unchanged, pitcherChanged, total: pickGraded.length };
-  }, [pickGraded]);
+  const { pickGraded, excludedCount, upcoming, summary } = useMemo(() => studyView(state.games), [state.games]);
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">
@@ -177,9 +138,8 @@ function Study() {
         <p className="text-xs uppercase tracking-widest text-neutral-500">STEa · Research</p>
         <h1 className="text-3xl font-extrabold tracking-tight">MLB T-2h Pick Study</h1>
         <p className="mt-2 max-w-3xl text-sm text-neutral-600">
-          For every game: the pick at the open, the pick ~2h before first pitch (using the latest
-          market price and confirmed starters), and whether waiting to re-pick at T-2h beat picking
-          at the open. Correct-side accuracy only — not a value/EV claim, no recommendation.
+          Does the market identify the correct side of the total more often two hours before
+          first pitch than at the open? Prices determine the pick. Probable starters provide context.
         </p>
       </header>
 
@@ -188,16 +148,31 @@ function Study() {
 
       {state.status === 'ready' && (
         <>
+          <section className="mb-5 rounded-xl border border-black/10 p-4">
+            <h2 className="font-bold">Study coverage · all dates</h2>
+            <p className="mt-1 text-sm tabular-nums">
+              {state.finals} final games · {state.priced} with a T-2h pick priced at its own line
+            </p>
+            <p className="mt-1 text-sm tabular-nums">
+              Flagged for review · {state.spring} spring training · {state.exhibition} exhibition
+            </p>
+            <p className="text-xs text-neutral-600">
+              Both stay in the study. These counts include only finals with a recorded MLB game type.
+            </p>
+            <p className="mt-2 text-sm text-neutral-600">
+              Forward results stay hidden for the two registered tests. F2 tracks price movement
+              from 17 August 2026. F4b tracks the strength of the market’s lean from 11 September 2026.
+            </p>
+          </section>
+          <CollectorHealth meta={state.meta} />
+          <UpcomingList games={upcoming} />
           <SummaryPanel s={summary} />
           <PickTable games={pickGraded} />
           {excludedCount > 0 && (
             <p className="mt-3 text-xs text-neutral-400">
-              {excludedCount} earlier {excludedCount === 1 ? 'game' : 'games'} excluded — finalized before
-              full line capture began on {STUDY_START_DATE}, so no opener/T-2h pick could be graded.
+              {excludedCount} sandbox {excludedCount === 1 ? 'final had' : 'finals had'} no pick at either time.
             </p>
           )}
-          <UpcomingList games={upcoming} />
-          <CollectorHealth meta={state.meta} />
         </>
       )}
     </main>
@@ -206,18 +181,20 @@ function Study() {
 
 function SummaryPanel({ s }) {
   return (
-    <div className="mb-6 rounded-xl border border-black/10 bg-neutral-50 p-4">
+    <div className="mt-8 mb-6 rounded-xl border border-black/10 bg-neutral-50 p-4">
       <div className="mb-3 text-xs font-semibold uppercase tracking-widest text-neutral-500">
-        Forward record · since {STUDY_START_DATE} ({s.total} pick-graded {s.total === 1 ? 'game' : 'games'})
+        Exploratory sandbox · 18 July – 16 August 2026 ({s.total} pick-graded {s.total === 1 ? 'game' : 'games'})
       </div>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Stat label="Opener pick" value={pct(s.openerCorrect, s.openerGraded)} sub={`${s.openerCorrect}/${s.openerGraded}`} />
         <Stat label="T-2h pick" value={pct(s.t2hCorrect, s.t2hGraded)} sub={`${s.t2hCorrect}/${s.t2hGraded}`} />
-        <Stat label="Revision helped" value={s.improved} sub={`vs ${s.worsened} hurt, ${s.unchanged} unchanged`} tone={s.improved > s.worsened ? 'text-emerald-600' : s.improved < s.worsened ? 'text-rose-600' : ''} />
+        <Stat label="Switching sides helped" value={s.improved} sub={`vs ${s.worsened} hurt, ${s.unchanged} unchanged`} tone={s.improved > s.worsened ? 'text-emerald-600' : s.improved < s.worsened ? 'text-rose-600' : ''} />
         <Stat label="Pitcher changed pre-T2h" value={s.pitcherChanged} sub={`of ${s.total} games`} />
       </div>
       <p className="mt-3 text-xs text-neutral-500">
-        Sample is small — this is not yet statistically meaningful. Accumulates automatically each night.
+        Each rate excludes pushes and missing picks. On the {s.paired} games graded at both times,
+        the opener was correct {s.pairedOpener} times and T-2h was correct {s.pairedT2h} times.
+        These games cannot count towards either forward test.
       </p>
     </div>
   );
@@ -235,11 +212,11 @@ function Stat({ label, value, sub, tone }) {
 
 function PickTable({ games }) {
   if (games.length === 0) {
-    return <Note>No graded games yet — the finalizer runs nightly and backfills picks + results.</Note>;
+    return <Note>No graded sandbox games available.</Note>;
   }
   return (
     <section className="mt-2">
-      <h2 className="mb-3 text-xl font-bold">Picks vs actual</h2>
+      <h2 className="mb-3 text-xl font-bold">Sandbox picks vs actual</h2>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -291,7 +268,11 @@ function UpcomingList({ games }) {
           {games.map((g) => (
             <div key={g.id} className="rounded-lg border border-black/10 bg-white p-3 text-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-medium">{g.away} @ {g.home}</span>
+                <span className="font-medium">
+                  {g.away} @ {g.home}
+                  {g.gameType === 'S' && <span className="ml-2 text-amber-800">Spring training</span>}
+                  {g.gameType === 'E' && <span className="ml-2 text-amber-800">Exhibition</span>}
+                </span>
                 <span className="text-xs text-neutral-500">
                   {g.scheduledFirstPitch ? new Date(g.scheduledFirstPitch).toLocaleString() : 'TBD'}
                 </span>
@@ -311,16 +292,18 @@ function CollectorHealth({ meta }) {
     ['Day', meta.day || '—'],
     ['Odds calls today', meta.oddsCalls ?? '—'],
     ['Bursts used', `${meta.burstsUsed ?? 0} / 3`],
-    ['API credits left', meta.requestsRemaining ?? '—'],
+    ['Last reported credits', meta.requestsRemaining ?? '—'],
     ['Last run', meta.lastRun ? new Date(meta.lastRun).toLocaleString() : '—'],
-    ['Last poll', meta.lastPoll ? new Date(meta.lastPoll).toLocaleTimeString() : '—'],
+    ['Last poll', meta.lastPoll ? new Date(meta.lastPoll).toLocaleString() : '—'],
+    ['Last finalisation', meta.lastFinalize ? new Date(meta.lastFinalize).toLocaleString() : '—'],
   ];
   return (
-    <details className="mt-8 rounded-xl border border-black/10 bg-neutral-50 p-4 text-sm">
+    <details open={!!(meta.lastError || meta.lastPollError || meta.lastFinalizeError)} className="rounded-xl border border-black/10 bg-neutral-50 p-4 text-sm">
       <summary className="cursor-pointer text-xs font-semibold uppercase tracking-widest text-neutral-500">
         Collector health
       </summary>
-      <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3">
+      {meta.lastRunNote && <p className="mt-2">{meta.lastRunNote}</p>}
+      <div className="mt-3 grid gap-x-6 gap-y-1 sm:grid-cols-2">
         {items.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-3">
             <span className="text-neutral-500">{k}</span>
@@ -328,6 +311,8 @@ function CollectorHealth({ meta }) {
           </div>
         ))}
       </div>
+      {meta.lastPollError && <p className="mt-2 text-xs text-rose-600">Poll failed · {meta.lastPollError}</p>}
+      {meta.lastFinalizeError && <p className="mt-2 text-xs text-rose-600">Finalisation failed · {meta.lastFinalizeError}</p>}
       {meta.lastError && <p className="mt-2 text-xs text-rose-600">Last error: {meta.lastError}</p>}
     </details>
   );

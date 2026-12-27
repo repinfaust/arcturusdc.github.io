@@ -15,6 +15,7 @@
  * the per-book prices already stored on every snapshot.
  *
  * SAFETY
+ *   - Historical backfill only, never load or rewrite a forward game.
  *   - Dry-run by default. Writes only with --apply.
  *   - Idempotent: a second run is a no-op (already-correct docs are skipped).
  *   - Auditable: stores closePreFixValue / closeBackfilledAt on touched docs.
@@ -33,7 +34,7 @@ import admin from 'firebase-admin';
 import {createRequire} from 'module';
 
 const require = createRequire(import.meta.url);
-const {buildPickEv, round2: _r} = require('../functions/mlb/service.js');
+const {buildPickEv} = require('../functions/mlb/service.js');
 
 const PROJECT_ID = process.env.MLB_PROJECT_ID || 'stea-775cd';
 const TENANT_ID = 'FqhckqMaorJMAQ6B29mP';
@@ -51,21 +52,27 @@ const round2 = (n) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : null);
 async function main() {
   console.log(`MLB backfill — project ${PROJECT_ID} — ${APPLY ? 'APPLY (writing)' : 'DRY RUN (no writes)'}`);
 
-  const gamesSnap = await db.collection('mlb_games').where('tenantId', '==', TENANT_ID).get();
-  const games = gamesSnap.docs.map((d) => ({id: d.id, ...d.data()}));
+  const gamesSnap = await db.collection('mlb_games').where('date', '<=', '2026-08-16').get();
+  const games = gamesSnap.docs.map((d) => ({id: d.id, ...d.data()})).filter((g) => g.tenantId === TENANT_ID);
   const finals = games.filter((g) => g.finalTotal != null);
   console.log(`games: ${games.length} | finalized: ${finals.length}`);
 
-  // Load all snapshots once, grouped by gameId — one read pass, not one per game.
-  const snapsSnap = await db.collection('mlb_line_snapshots').where('tenantId', '==', TENANT_ID).get();
-  const byGame = {};
-  snapsSnap.forEach((d) => {
-    const s = d.data();
-    (byGame[s.gameId] = byGame[s.gameId] || []).push(s);
-  });
-  console.log(`snapshots: ${snapsSnap.size} across ${Object.keys(byGame).length} games\n`);
-
+  // The historical tool must not load later snapshots, even for a dry run.
   const target = LIMIT ? finals.slice(0, LIMIT) : finals;
+  const byGame = {};
+  let count = 0;
+  for (let i = 0; i < target.length; i += 30) {
+    const ids = target.slice(i, i + 30).map((g) => g.id);
+    const snapsSnap = await db.collection('mlb_line_snapshots').where('gameId', 'in', ids).get();
+    for (const d of snapsSnap.docs) {
+      const s = d.data();
+      if (s.tenantId !== TENANT_ID) throw new Error('Unexpected snapshot tenant');
+      (byGame[s.gameId] = byGame[s.gameId] || []).push(s);
+      count++;
+    }
+  }
+  console.log(`snapshots: ${count} across ${Object.keys(byGame).length} games\n`);
+
   const stats = {
     closeFixed: 0, closeAlreadyCorrect: 0, noPreGameSnaps: 0,
     evAdded: 0, evUngradeable: 0, unchanged: 0, written: 0,
@@ -77,7 +84,7 @@ async function main() {
       .sort((a, b) => String(a.capturedAtIso).localeCompare(String(b.capturedAtIso)));
     if (!snaps.length) continue;
 
-    const preGame = snaps.filter((s) => Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 0);
+    const preGame = snaps.filter((s) => s.preGame !== false && Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 0);
     if (!preGame.length) {
       // Fail closed: no pre-game snapshot means no closing line. Leave the doc alone
       // rather than substituting an in-play price.
@@ -91,10 +98,9 @@ async function main() {
     const closeWrong = trueClose != null && storedClose !== trueClose;
 
     // Rebuild EV for whichever picks exist. Pick side/correct are NOT recomputed.
-    const openerSnap = snaps[0] || null;
-    const t2hSnap = snaps
-      .filter((s) => Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 100 && s.minutesToFirstPitch <= 140)
-      .sort((a, b) => Math.abs(a.minutesToFirstPitch - 120) - Math.abs(b.minutesToFirstPitch - 120))[0] || null;
+    const openerSnap = preGame.find((s) => s.capturedAtIso === g.openerPick?.capturedAtIso);
+    const t2hSnap = preGame.find((s) => s.capturedAtIso === g.t2hPick?.capturedAtIso);
+    if ((g.openerPick && !openerSnap) || (g.t2hPick && !t2hSnap)) throw new Error(`Missing pick snapshot for ${g.id}`);
 
     const openerEv = g.openerPick ? buildPickEv(openerSnap, g.openerPick) : null;
     const t2hEv = g.t2hPick ? buildPickEv(t2hSnap, g.t2hPick) : null;

@@ -17,7 +17,8 @@
  *
  * SAFETY — the forward tests cannot be spent by accident:
  *   - Default run scores the sandbox only (hard date <= 2026-08-16 filter).
- *   - A forward run requires BOTH:
+ *   - --counts-only reads predictor fields only, never grades or returns.
+ *   - A forward run requires all three:
  *       --evaluate-gate f2|f4b
  *       --i-understand-one-shot
  *       --confirm "SPEND THE F2 FORWARD TEST"   (or F4B)
@@ -60,6 +61,7 @@
  *
  * USAGE
  *   node scripts/mlb-evaluate-gates.mjs --self-test
+ *   node scripts/mlb-evaluate-gates.mjs --counts-only              # forward, blind
  *   node scripts/mlb-evaluate-gates.mjs                            # sandbox
  *   node scripts/mlb-evaluate-gates.mjs --opener-resolution pick-record \
  *        --split-date 2026-08-04                                   # 09-10 repro
@@ -68,6 +70,8 @@
  */
 
 import {createRequire} from 'module';
+import {parseArgs} from 'node:util';
+import {pathToFileURL} from 'node:url';
 
 // ─── frozen registration values ───────────────────────────────────────────────
 const THETA = 0.0274; // F2_pmove: |P(Over)@T2h - P(Over)@open| (2026-08-16)
@@ -80,7 +84,7 @@ const BREAKEVEN_110 = 110 / 210; // 0.52381 — risk 110 to win 100
 
 // ─── pure functions ───────────────────────────────────────────────────────────
 export function impliedOverProb(overDec, underDec) {
-  if (!Number.isFinite(overDec) || !Number.isFinite(underDec) || overDec <= 0 || underDec <= 0) return null;
+  if (!Number.isFinite(overDec) || !Number.isFinite(underDec) || overDec <= 1 || underDec <= 1) return null;
   const po = 1 / overDec; const pu = 1 / underDec;
   const total = po + pu;
   return total > 0 ? po / total : null;
@@ -99,12 +103,26 @@ export function wilson(wins, n, z = 1.96) {
 // Aggregate a list of selections ({date, push, correct, pnl:{worst,cons,best},
 // dec:{worst,cons,best}}) into the reporting row used everywhere below.
 export function aggregate(sel) {
+  for (const s of sel) {
+    if (typeof s.push !== 'boolean' || (s.push ? s.correct !== null : typeof s.correct !== 'boolean')) {
+      throw new Error('Incomplete grade. Refusing to score.');
+    }
+    for (const key of ['worst', 'cons', 'best']) {
+      const price = s.dec?.[key];
+      const expected = s.push ? 0 : s.correct ? Math.round((price - 1) * 100) / 100 : -1;
+      if (!Number.isFinite(price) || price <= 1 || !Number.isFinite(s.pnl?.[key]) ||
+          Math.abs(s.pnl[key] - expected) > 1e-8) {
+        throw new Error(`Invalid ${key} price or flat-unit return. Refusing to score.`);
+      }
+    }
+    if (s.dec.worst > s.dec.cons || s.dec.cons > s.dec.best) throw new Error('Invalid price ordering.');
+  }
   const graded = sel.filter((s) => !s.push && s.correct != null);
   const pushes = sel.filter((s) => s.push).length;
   const wins = graded.filter((s) => s.correct === true).length;
-  const sum = (k) => Math.round(sel.reduce((a, s) => a + (Number.isFinite(s.pnl[k]) ? s.pnl[k] : 0), 0) * 100) / 100;
+  const sum = (k) => Math.round(sel.reduce((a, s) => a + s.pnl[k], 0) * 100) / 100;
   const meanDec = (k) => {
-    const ds = graded.map((s) => s.dec[k]).filter(Number.isFinite);
+    const ds = graded.map((s) => s.dec[k]);
     return ds.length ? ds.reduce((a, b) => a + b, 0) / ds.length : null;
   };
   const winRate = graded.length ? wins / graded.length : null;
@@ -121,7 +139,7 @@ export function aggregate(sel) {
 export function evaluateGates(sel) {
   const agg = aggregate(sel);
   if (!agg.graded) return {agg, breakeven: null, gates: null, pass: false, reason: 'no graded selections'};
-  const breakeven = Math.max(BREAKEVEN_110, agg.meanDec.worst ? 1 / agg.meanDec.worst : 0);
+  const breakeven = Math.max(BREAKEVEN_110, 1 / agg.meanDec.worst);
   const ordered = sel.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const mid = Math.floor(ordered.length / 2);
   const halves = [ordered.slice(0, mid), ordered.slice(mid)].map(aggregate);
@@ -195,188 +213,276 @@ function selfTest() {
   process.exit(failures ? 1 : 0);
 }
 
-// ─── CLI ──────────────────────────────────────────────────────────────────────
-const args = process.argv.slice(2);
-const flag = (name) => args.includes(name);
-const opt = (name, dflt = null) => {
-  const i = args.indexOf(name);
-  return i >= 0 && args[i + 1] != null ? args[i + 1] : dflt;
-};
-
-if (flag('--self-test')) selfTest();
-
-const gateTarget = opt('--evaluate-gate'); // f2 | f4b | null
-const openerResolution = opt('--opener-resolution', 'earliest-prepitch'); // | pick-record
-const splitDate = opt('--split-date'); // optional fixed split for sandbox repro
-
-if (gateTarget) {
-  const phrase = gateTarget === 'f2' ? 'SPEND THE F2 FORWARD TEST' :
-    gateTarget === 'f4b' ? 'SPEND THE F4B FORWARD TEST' : null;
-  if (!phrase) { console.error(`unknown gate target '${gateTarget}' (f2|f4b)`); process.exit(1); }
-  if (!flag('--i-understand-one-shot') || opt('--confirm') !== phrase) {
-    console.error(
-      `REFUSED. ${gateTarget.toUpperCase()}'s forward test is ONE-SHOT: scoring it spends it, permanently\n` +
-      `(MLB_FILTER_REGISTRATION.md §0/§4). To proceed you must pass BOTH:\n` +
-      `  --i-understand-one-shot --confirm "${phrase}"\n` +
-      `Nothing was read or computed.`);
-    process.exit(1);
+// Keep forward and sandbox modes mutually exclusive, before Firebase starts.
+export function options(args) {
+  const {values: v} = parseArgs({args, options: {
+    'self-test': {type: 'boolean'}, 'counts-only': {type: 'boolean'},
+    'evaluate-gate': {type: 'string'}, 'i-understand-one-shot': {type: 'boolean'},
+    confirm: {type: 'string'}, 'opener-resolution': {type: 'string'}, 'split-date': {type: 'string'},
+  }});
+  if (v['self-test'] || v['counts-only']) {
+    if (args.length !== 1) throw new Error('Use --self-test or --counts-only alone.');
+    return {mode: v['self-test'] ? 'self-test' : 'counts'};
   }
-}
-
-const windowName = gateTarget || 'sandbox';
-const WINDOWS = {
-  sandbox: {from: null, to: SANDBOX_END, primary: 'F2_pmove', label: `sandbox (<= ${SANDBOX_END}, gate-ineligible)`},
-  f2: {from: F2_START, to: null, primary: 'F2_pmove', label: `F2 forward window (>= ${F2_START})`},
-  f4b: {from: F4B_START, to: null, primary: 'F4b_conf', label: `F4b forward window (>= ${F4B_START})`},
-};
-const W = WINDOWS[windowName];
-
-// ─── data load ────────────────────────────────────────────────────────────────
-const require = createRequire(import.meta.url);
-const admin = require('firebase-admin');
-admin.initializeApp({projectId: process.env.MLB_PROJECT_ID || 'stea-775cd'});
-const db = admin.firestore();
-
-const nyHour = (iso) => {
-  if (!iso) return null;
-  const h = new Date(iso).toLocaleString('en-US', {timeZone: 'America/New_York', hour: '2-digit', hour12: false});
-  const n = Number(h);
-  return Number.isFinite(n) ? n : null;
-};
-
-async function snapsForGame(gameId) {
-  const q = await db.collection('mlb_line_snapshots').where('gameId', '==', gameId).get();
-  return q.docs.map((d) => d.data())
-    .sort((a, b) => String(a.capturedAtIso).localeCompare(String(b.capturedAtIso)));
-}
-
-console.log(`window: ${W.label} | opener resolution: ${openerResolution} | primary: ${W.primary}`);
-if (gateTarget) console.log('*** THIS RUN SPENDS THE FORWARD TEST. Results go verbatim into MLB_BET_SELECTION_FINDINGS.md. ***');
-
-const gamesSnap = await db.collection('mlb_games').get();
-const eligible = [];
-const excl = {not_final_or_no_date: 0, not_ev_gradeable: 0, outside_window: 0};
-for (const d of gamesSnap.docs) {
-  const g = d.data();
-  if (g.status !== 'final' || !g.date) { excl.not_final_or_no_date++; continue; }
-  if (W.from && g.date < W.from) { excl.outside_window++; continue; }
-  if (W.to && g.date > W.to) { excl.outside_window++; continue; }
-  if (!(g.t2hPick && g.t2hPick.evGradeable)) { excl.not_ev_gradeable++; continue; }
-  eligible.push({id: d.id, g});
-}
-console.log(`eligible: ${eligible.length} | excluded: ${JSON.stringify(excl)}`);
-
-const records = [];
-const unresolved = {t2h_snapshot: 0, t2h_consensus: 0, opener: 0, ev_missing: 0};
-let done = 0;
-for (const {id, g} of eligible) {
-  done++;
-  if (done % 100 === 0) process.stderr.write(`...${done}/${eligible.length}\n`);
-  const snaps = await snapsForGame(id);
-  const t2h = snaps.find((s) => s.capturedAtIso === g.t2hPick.capturedAtIso) || null;
-  if (!t2h) { unresolved.t2h_snapshot++; continue; }
-  const pT = t2h.consensus ? impliedOverProb(t2h.consensus.overDec, t2h.consensus.underDec) : null;
-  if (pT == null) { unresolved.t2h_consensus++; continue; }
-
-  let openSnap = null;
-  if (openerResolution === 'pick-record') {
-    openSnap = g.openerPick ? snaps.find((s) => s.capturedAtIso === g.openerPick.capturedAtIso) || null : null;
-  } else {
-    const pre = snaps.filter((s) => Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 0);
-    openSnap = pre.find((s) => s.consensus && impliedOverProb(s.consensus.overDec, s.consensus.underDec) != null) || null;
+  const target = v['evaluate-gate'];
+  if (target !== undefined || v.confirm !== undefined || v['i-understand-one-shot']) {
+    if (!['f2', 'f4b'].includes(target) || !v['i-understand-one-shot'] ||
+        v.confirm !== `SPEND THE ${target.toUpperCase()} FORWARD TEST` ||
+        args.some((a) => a.startsWith('--opener-resolution') || a.startsWith('--split-date')) ||
+        args.filter((a) => a.startsWith('--evaluate-gate')).length !== 1) {
+      throw new Error('REFUSED. A forward test is ONE-SHOT. Use the exact confirmation flags for one target, without sandbox overrides. Nothing was read.');
+    }
+    return {mode: target};
   }
-  const pO = openSnap && openSnap.consensus ? impliedOverProb(openSnap.consensus.overDec, openSnap.consensus.underDec) : null;
-  if (pO == null) { unresolved.opener++; continue; }
-
-  const ev = g.t2hPick.ev;
-  const v = (k) => (ev && ev[k] ? ev[k] : null);
-  if (!v('worst') || !v('consensus') || !v('best')) { unresolved.ev_missing++; continue; }
-
-  records.push({
-    date: g.date,
-    earlyPitch: (() => { const h = nyHour(g.scheduledFirstPitch); return h != null ? h < 14 : null; })(),
-    push: g.t2hPick.push === true,
-    correct: g.t2hPick.push ? null : g.t2hPick.correct,
-    pnl: {worst: v('worst').pnlUnits, cons: v('consensus').pnlUnits, best: v('best').pnlUnits},
-    dec: {worst: v('worst').priceDecimal, cons: v('consensus').priceDecimal, best: v('best').priceDecimal},
-    deltaP: Math.abs(pT - pO),
-    conf: Math.abs(pT - 0.5),
-    sidesDiffer: !!(g.openerPick && g.openerPick.side && g.t2hPick.side && g.openerPick.side !== g.t2hPick.side),
-    hasOpenerPick: !!g.openerPick,
-    pitcherChanged: g.pitcherChangedBeforeT2h === true,
-  });
+  const openerResolution = v['opener-resolution'] ?? 'earliest-prepitch';
+  if (!['earliest-prepitch', 'pick-record'].includes(openerResolution)) throw new Error('Unknown opener resolution.');
+  return {mode: 'sandbox', openerResolution, splitDate: v['split-date']};
 }
-
-console.log(`resolvable: ${records.length} | unresolved: ${JSON.stringify(unresolved)}`);
 
 const FILTERS = {
   F0_all: () => true,
-  F1_revision: (r) => r.hasOpenerPick && r.sidesDiffer,
+  F1_revision: (r) => r.sidesDiffer,
   F2_pmove: (r) => r.deltaP >= THETA,
   F3_pitcher: (r) => r.pitcherChanged,
   F4_conf: (r) => r.conf >= PHI,
   F5_combo: (r) => r.deltaP >= THETA && r.conf >= PHI,
-  ...(windowName === 'f4b' ? {F4b_conf: (r) => r.conf >= PHI_B} : {}),
 };
+const f4b = (r) => r.conf >= PHI_B;
+const hourET = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23'});
 
-console.log('\n--- correct-side accuracy, T-2h pick (breakeven 52.4% at -110) ---');
-console.log('filter | selected | graded | pushes | win% | 95% CI (Wilson) | selectivity');
-const selections = {};
-for (const [name, fn] of Object.entries(FILTERS)) {
-  const sel = records.filter(fn);
-  selections[name] = sel;
-  const a = aggregate(sel);
-  console.log(`${name} | ${a.selected} | ${a.graded} | ${a.pushes} | ${pct(a.winRate)} | ${ciStr(a.ci)} | ${pct(a.selected / records.length)}`);
+export function predictors(g, snapshots, openerResolution = 'earliest-prepitch') {
+  const snaps = snapshots.filter((s) => s.preGame !== false && Number.isFinite(s.minutesToFirstPitch) && s.minutesToFirstPitch >= 0 &&
+    Number.isFinite(Date.parse(s.capturedAtIso))).sort((a, b) => a.capturedAtIso.localeCompare(b.capturedAtIso));
+  const probability = (s) => impliedOverProb(s?.consensus?.overDec, s?.consensus?.underDec);
+  const matches = snaps.filter((s) => s.capturedAtIso === g.t2hPick.capturedAtIso);
+  const t = matches[0];
+  if (matches.length !== 1 || t.minutesToFirstPitch < 100 || t.minutesToFirstPitch > 140) return {error: 't2h_snapshot'};
+  const pT = probability(t);
+  if (pT == null || pT === 0.5 || g.t2hPick.side !== (pT > 0.5 ? 'over' : 'under') ||
+      t.consensus.line !== g.t2hPick.line) return {error: 't2h_consensus'};
+  const open = openerResolution === 'pick-record' ?
+    snaps.find((s) => s.capturedAtIso === g.openerPick?.capturedAtIso) :
+    snaps.find((s) => probability(s) != null);
+  const pO = probability(open);
+  if (pO == null || open.capturedAtIso > t.capturedAtIso) return {error: 'opener'};
+  const lineMove = t.consensus.line - open.consensus.line;
+  // Use pre-game book quotes only. This diagnostic must never ask for the
+  // stored settlement, even to remove pushes from its price estimate.
+  const quotes = Object.values(t.books || {}).filter((b) => b?.line === t.consensus.line)
+    .map((b) => b[g.t2hPick.side]).filter((d) => Number.isFinite(d) && d > 1);
+  const pitch = Date.parse(g.scheduledFirstPitch);
+  return {
+    date: g.date, gameType: g.gameType || null,
+    earlyPitch: Number.isFinite(pitch) ? Number(hourET.format(pitch)) < 14 : null,
+    deltaP: Math.abs(pT - pO), conf: Math.abs(pT - 0.5),
+    sidesDiffer: !!g.openerPick?.side && g.openerPick.side !== g.t2hPick.side,
+    pitcherChanged: g.pitcherChangedBeforeT2h === true,
+    lineChanged: lineMove !== 0,
+    probabilityOpposesMove: lineMove * (pT - pO) < 0,
+    sideOpposesMove: lineMove * (g.t2hPick.side === 'over' ? 1 : -1) < 0,
+    worstQuote: quotes.length ? Math.min(...quotes) : null,
+    sameCapture: open.capturedAtIso === t.capturedAtIso,
+  };
 }
 
-console.log('\n--- realized P&L, flat 1u, real prices after vig ---');
-console.log('filter | bets | worst | consensus | best | mean dec (cons) | ROI% (cons)');
-for (const [name, sel] of Object.entries(selections)) {
-  const a = aggregate(sel);
-  console.log(`${name} | ${a.selected} | ${a.pnl.worst > 0 ? '+' : ''}${a.pnl.worst} | ${a.pnl.cons > 0 ? '+' : ''}${a.pnl.cons} | ${a.pnl.best > 0 ? '+' : ''}${a.pnl.best} | ${a.meanDec.cons ? a.meanDec.cons.toFixed(3) : 'n/a'} | ${a.roiConsPct}`);
-}
-
-// Split-table semantics match the published 2026-09-10 table: n is the GRADED
-// count, and with --split-date D, H1 is games strictly before D (the published
-// "split date 2026-08-04" assigned 08-04 itself to H2).
-console.log(`\n--- stability split${splitDate ? ` (fixed date ${splitDate}, H1 < date)` : ' (equal halves by date order)'} ---`);
-console.log('filter | H1 n(graded) | H1 win% | H1 pnl(cons) | H2 n(graded) | H2 win% | H2 pnl(cons)');
-for (const [name, sel] of Object.entries(selections)) {
-  const ordered = sel.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  let h1; let h2;
-  if (splitDate) { h1 = ordered.filter((s) => s.date < splitDate); h2 = ordered.filter((s) => s.date >= splitDate); } else {
-    const mid = Math.floor(ordered.length / 2);
-    h1 = ordered.slice(0, mid); h2 = ordered.slice(mid);
+// Firestore projections matter. Filtering full game documents in memory would
+// retrieve every protected grade even on an ordinary sandbox or counts run.
+export async function readPredictors(db, mode, openerResolution) {
+  const games = db.collection('mlb_games');
+  const query = mode === 'sandbox' ? games.where('date', '<=', SANDBOX_END) :
+    games.where('date', '>=', mode === 'f4b' ? F4B_START : F2_START);
+  const snap = await query.select('tenantId', 'date', 'status', 'gameType', 'scheduledFirstPitch',
+    't2hPick.evGradeable', 't2hPick.capturedAtIso', 't2hPick.line', 't2hPick.side',
+    'openerPick.capturedAtIso', 'openerPick.side', 'pitcherChangedBeforeT2h').get();
+  const excluded = {not_final: 0, not_ev_gradeable: 0};
+  const eligible = [];
+  for (const d of snap.docs) {
+    const g = d.data();
+    if (g.tenantId !== 'FqhckqMaorJMAQ6B29mP' || !/^\d{4}-\d{2}-\d{2}$/.test(g.date) ||
+        (mode === 'sandbox' ? g.date > SANDBOX_END : g.date < (mode === 'f4b' ? F4B_START : F2_START))) {
+      throw new Error('Unexpected tenant or game date. Refusing to score.');
+    }
+    if (g.status !== 'final') { excluded.not_final++; continue; }
+    if (g.t2hPick?.evGradeable !== true) { excluded.not_ev_gradeable++; continue; }
+    eligible.push({ref: d.ref, g});
   }
-  const [a1, a2] = [aggregate(h1), aggregate(h2)];
-  console.log(`${name} | ${a1.graded} | ${pct(a1.winRate)} | ${a1.pnl.cons} | ${a2.graded} | ${pct(a2.winRate)} | ${a2.pnl.cons}`);
+  const records = [];
+  const unresolved = {t2h_snapshot: 0, t2h_consensus: 0, opener: 0};
+  for (let i = 0; i < eligible.length; i += 30) {
+    const group = eligible.slice(i, i + 30);
+    const snaps = await db.collection('mlb_line_snapshots').where('gameId', 'in', group.map(({ref}) => ref.id))
+      .select('gameId', 'capturedAtIso', 'minutesToFirstPitch', 'preGame', 'consensus',
+        ...(mode === 'counts' ? ['books'] : [])).get();
+    const byGame = new Map(group.map(({ref}) => [ref.id, []]));
+    for (const d of snaps.docs) {
+      const s = d.data();
+      byGame.get(s.gameId).push(s);
+    }
+    for (const {ref, g} of group) {
+      const r = predictors(g, byGame.get(ref.id), openerResolution);
+      if (r.error) { unresolved[r.error]++; continue; }
+      records.push({...r, ref, capture: g.t2hPick.capturedAtIso});
+    }
+  }
+  console.log(`eligible: ${eligible.length} | excluded within window: ${JSON.stringify(excluded)}`);
+  console.log(`resolvable: ${records.length} | unresolved: ${JSON.stringify(unresolved)}`);
+  if (records.length !== eligible.length && openerResolution !== 'pick-record') {
+    throw new Error('Resolve missing predictors before reading grades.');
+  }
+  return records;
 }
 
-// Primary with/without early first pitches (registration 2026-09-26 note).
-const primarySel = selections[W.primary] || [];
-console.log(`\n--- ${W.primary}: first-pitch composition (registration 2026-09-26 note) ---`);
-for (const [label, subset] of [
-  ['all', primarySel],
-  ['first pitch >= 14:00 ET', primarySel.filter((s) => s.earlyPitch === false)],
-  ['first pitch < 14:00 ET', primarySel.filter((s) => s.earlyPitch === true)],
-  ['first pitch time unknown', primarySel.filter((s) => s.earlyPitch == null)],
-]) {
-  const a = aggregate(subset);
-  console.log(`${label}: n=${a.selected}, graded=${a.graded}, win% ${pct(a.winRate)}, CI ${ciStr(a.ci)}, pnl(cons) ${a.pnl.cons}`);
+// Illustrative Wilson hurdle only. The registered gates still use graded
+// selections and their own prices after the authorised one-shot evaluation.
+export function priceScenario(selected, n) {
+  if (!selected.length) return null;
+  if (selected.some((r) => !Number.isFinite(r.worstQuote) || r.worstQuote <= 1)) {
+    throw new Error('Missing same-line quote. Cannot estimate the price hurdle.');
+  }
+  const mean = selected.reduce((sum, r) => sum + r.worstQuote, 0) / selected.length;
+  const hurdle = Math.max(BREAKEVEN_110, 1 / mean);
+  let wins = Math.ceil(n * hurdle);
+  while (wins <= n && wilson(wins, n).lo <= hurdle) wins++;
+  return {mean, hurdle, wins: wins <= n ? wins : null};
 }
 
-if (gateTarget) {
-  console.log(`\n=== GATE EVALUATION — ${W.primary} (ONE-SHOT, now spent) ===`);
-  const res = evaluateGates(primarySel);
-  console.log(`breakeven (max of 52.38% and 1/mean worst dec): ${pct(res.breakeven)}`);
-  if (res.gates) {
-    for (const [k, v] of Object.entries(res.gates)) console.log(`${k}: ${v ? 'PASS' : 'FAIL'}`);
-    console.log(`\nVERDICT: ${res.pass ? 'ALL FIVE GATES PASS — a staking DISCUSSION may begin (spec §6); nothing is authorised by this output.' : 'DO NOT BET — at least one gate failed. Per spec §7 this is a successful result.'}`);
+export function reportCounts(records) {
+  const later = records.filter((r) => r.date >= F4B_START);
+  for (const [name, population, filter] of [['F2_pmove', records, FILTERS.F2_pmove], ['F4b_conf', later, f4b]]) {
+    const selected = population.filter(filter);
+    const dates = new Set(population.map((r) => r.date));
+    console.log(`${name}: ${selected.length}/${population.length} (${pct(population.length ? selected.length / population.length : null)}), ` +
+      `${dates.size} dates with eligible games, ${selected.filter((r) => r.lineChanged).length} changed totals, ` +
+      `${population.filter((r) => r.sameCapture).length} openers first observed at T-2h`);
+    console.log(`  Opposite to total movement: ${selected.filter((r) => r.probabilityOpposesMove).length} probability changes, ` +
+      `${selected.filter((r) => r.sideOpposesMove).length} T-2h sides`);
+    const scenario = priceScenario(selected, 250);
+    if (scenario) {
+      const needed = scenario.wins == null ? 'unreachable' : `${scenario.wins} wins (${pct(scenario.wins / 250)})`;
+      console.log(`  Planning only, all selections before push exclusions: mean worst quote ${scenario.mean.toFixed(5)}, ` +
+        `estimated break-even ${(100 * scenario.hurdle).toFixed(2)}%, Wilson hurdle at 250 graded: ${needed}`);
+    }
+    for (const [type, label] of [['S', 'Spring training'], ['E', 'Exhibition'], [null, 'Type unrecorded']]) {
+      const games = population.filter((r) => r.gameType === type);
+      console.log(`  ${label} (included): ${games.filter(filter).length} selected / ${games.length} eligible`);
+    }
+  }
+  console.log(`Common selections: ${later.filter((r) => f4b(r) && FILTERS.F2_pmove(r)).length}. No outcomes queried.`);
+}
+
+// A confirmed F4b run must never re-score F2 or its exploratory filters.
+export async function loadGrades(db, records, mode) {
+  if (!['sandbox', 'f2', 'f4b'].includes(mode)) throw new Error('This mode cannot load outcomes.');
+  if (records.some((r) => !r.date || (mode === 'sandbox' ? r.date > SANDBOX_END :
+    r.date < (mode === 'f4b' ? F4B_START : F2_START)))) throw new Error('Game outside scoring window.');
+  const selected = mode === 'f4b' ? records.filter(f4b) : records;
+  for (let i = 0; i < selected.length; i += 100) {
+    const group = selected.slice(i, i + 100);
+    const docs = await db.getAll(...group.map((r) => r.ref), {fieldMask: [
+      'date', 'status', 't2hPick.capturedAtIso', 't2hPick.evGradeable', 't2hPick.push', 't2hPick.correct', 't2hPick.ev',
+    ]});
+    for (const [j, d] of docs.entries()) {
+      const r = group[j];
+      const g = d.data();
+      const t = g?.t2hPick;
+      if (d.id !== r.ref.id || g?.date !== r.date || g.status !== 'final' || t?.evGradeable !== true ||
+          t.capturedAtIso !== r.capture || t.ev?.stakeUnits !== 1) throw new Error('Grade missing or changed during evaluation.');
+      const {worst, consensus, best} = t.ev;
+      Object.assign(r, {
+        push: t.push, correct: t.correct,
+        pnl: {worst: worst?.pnlUnits, cons: consensus?.pnlUnits, best: best?.pnlUnits},
+        dec: {worst: worst?.priceDecimal, cons: consensus?.priceDecimal, best: best?.priceDecimal},
+      });
+    }
+  }
+  // Validate the full requested sample before printing any result.
+  aggregate(selected);
+}
+
+async function main() {
+  const {mode, openerResolution = 'earliest-prepitch', splitDate} = options(process.argv.slice(2));
+  if (mode === 'self-test') return selfTest();
+  const admin = createRequire(import.meta.url)('firebase-admin');
+  admin.initializeApp({projectId: process.env.MLB_PROJECT_ID || 'stea-775cd'});
+  const db = admin.firestore();
+  try {
+    console.log(`window: ${mode} | opener resolution: ${openerResolution}`);
+    const records = await readPredictors(db, mode, openerResolution);
+    if (mode === 'counts') return reportCounts(records);
+    if (mode !== 'sandbox') console.log('*** THIS RUN SPENDS THE FORWARD TEST. Results go verbatim into MLB_BET_SELECTION_FINDINGS.md. ***');
+    await loadGrades(db, records, mode);
+    reportScores(records, mode, splitDate);
+  } finally {
+    await db.terminate();
+  }
+}
+
+function reportScores(records, mode, splitDate) {
+  const primary = mode === 'f4b' ? 'F4b_conf' : 'F2_pmove';
+  const filters = mode === 'f4b' ? {F4b_conf: f4b} : FILTERS;
+  console.log('\n--- correct-side accuracy, T-2h pick (breakeven 52.4% at -110) ---');
+  console.log('filter | selected | graded | pushes | win% | 95% CI (Wilson) | selectivity');
+  const selections = {};
+  for (const [name, fn] of Object.entries(filters)) {
+    const sel = records.filter(fn);
+    selections[name] = sel;
+    const a = aggregate(sel);
+    console.log(`${name} | ${a.selected} | ${a.graded} | ${a.pushes} | ${pct(a.winRate)} | ${ciStr(a.ci)} | ${pct(records.length ? a.selected / records.length : null)}`);
+  }
+
+  console.log('\n--- realized P&L, flat 1u, real prices after vig ---');
+  console.log('filter | bets | worst | consensus | best | mean dec (cons) | ROI% (cons)');
+  for (const [name, sel] of Object.entries(selections)) {
+    const a = aggregate(sel);
+    console.log(`${name} | ${a.selected} | ${a.pnl.worst > 0 ? '+' : ''}${a.pnl.worst} | ${a.pnl.cons > 0 ? '+' : ''}${a.pnl.cons} | ${a.pnl.best > 0 ? '+' : ''}${a.pnl.best} | ${a.meanDec.cons ? a.meanDec.cons.toFixed(3) : 'n/a'} | ${a.roiConsPct}`);
+  }
+
+  // Split-table semantics match the published 2026-09-10 table: n is the GRADED
+  // count, and with --split-date D, H1 is games strictly before D (the published
+  // "split date 2026-08-04" assigned 08-04 itself to H2).
+  console.log(`\n--- stability split${splitDate ? ` (fixed date ${splitDate}, H1 < date)` : ' (equal halves by date order)'} ---`);
+  console.log('filter | H1 n(graded) | H1 win% | H1 pnl(cons) | H2 n(graded) | H2 win% | H2 pnl(cons) | H1 / H2 Wilson 95% CI | H1 / H2 pnl(worst)');
+  for (const [name, sel] of Object.entries(selections)) {
+    const ordered = sel.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    let h1; let h2;
+    if (splitDate) { h1 = ordered.filter((s) => s.date < splitDate); h2 = ordered.filter((s) => s.date >= splitDate); } else {
+      const mid = Math.floor(ordered.length / 2);
+      h1 = ordered.slice(0, mid); h2 = ordered.slice(mid);
+    }
+    const [a1, a2] = [aggregate(h1), aggregate(h2)];
+    console.log(`${name} | ${a1.graded} | ${pct(a1.winRate)} | ${a1.pnl.cons} | ${a2.graded} | ${pct(a2.winRate)} | ${a2.pnl.cons}` +
+      ` | ${ciStr(a1.ci)} / ${ciStr(a2.ci)} | ${a1.pnl.worst} / ${a2.pnl.worst}`);
+  }
+
+  // Primary with/without early first pitches (registration 2026-09-26 note).
+  const primarySel = selections[primary] || [];
+  console.log(`\n--- ${primary}: first-pitch composition (registration 2026-09-26 note) ---`);
+  for (const [label, subset] of [
+    ['all', primarySel],
+    ['first pitch >= 14:00 ET', primarySel.filter((s) => s.earlyPitch === false)],
+    ['first pitch < 14:00 ET', primarySel.filter((s) => s.earlyPitch === true)],
+    ['first pitch time unknown', primarySel.filter((s) => s.earlyPitch == null)],
+  ]) {
+    const a = aggregate(subset);
+    console.log(`${label}: n=${a.selected}, graded=${a.graded}, win% ${pct(a.winRate)}, CI ${ciStr(a.ci)}, pnl(cons) ${a.pnl.cons}`);
+  }
+
+  if (mode !== 'sandbox') {
+    console.log(`\n=== GATE EVALUATION — ${primary} (ONE-SHOT, now spent) ===`);
+    const res = evaluateGates(primarySel);
+    console.log(`breakeven (max of 52.38% and 1/mean worst dec): ${pct(res.breakeven)}`);
+    if (res.gates) {
+      for (const [k, v] of Object.entries(res.gates)) console.log(`${k}: ${v ? 'PASS' : 'FAIL'}`);
+      console.log(`\nVERDICT: ${res.pass ? 'ALL FIVE GATES PASS — a staking DISCUSSION may begin (spec §6); nothing is authorised by this output.' : 'DO NOT BET — at least one gate failed. Per spec §7 this is a successful result.'}`);
+    } else {
+      console.log(`VERDICT: DO NOT BET — ${res.reason}.`);
+    }
+    console.log('Paste this output verbatim into MLB_BET_SELECTION_FINDINGS.md with the run date.');
   } else {
-    console.log(`VERDICT: DO NOT BET — ${res.reason}.`);
+    console.log('\nNo gate evaluated (sandbox is permanently gate-ineligible, registration §1).');
   }
-  console.log('Paste this output verbatim into MLB_BET_SELECTION_FINDINGS.md with the run date.');
-} else {
-  console.log('\nNo gate evaluated (sandbox is permanently gate-ineligible, registration §1).');
 }
-process.exit(0);
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => { console.error(err); process.exitCode = 1; });
+}

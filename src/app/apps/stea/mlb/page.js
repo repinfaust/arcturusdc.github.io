@@ -3,7 +3,7 @@ import MLBClient from './MLBClient';
 export const metadata = {
   title: 'MLB Line-Movement Study | STEa',
   description:
-    'Observational research instrument. Tracks how the MLB total moves pre-game as lineups, scratches, and sharp money arrive. Not a betting model — no predictions, picks, or LLM.',
+    'MLB totals research. Compare the opening market with prices two hours before first pitch and monitor collection while forward results stay hidden.',
   robots: { index: false, follow: false },
 };
 

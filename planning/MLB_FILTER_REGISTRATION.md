@@ -372,3 +372,42 @@ Validated by reproducing the 2026-09-10 published sandbox tables cell-for-cell u
 values are **graded** counts and its "split date 2026-08-04" assigned 2026-08-04 itself to
 H2 (H1 is strictly before the split date).
 
+
+---
+
+## 2026-12-27 — Coverage and interpretation note (additive, D-SITE-133)
+
+David confirmed that spring training (MLB type S) and exhibitions (E) stay in the
+registered population on the same eligibility terms as other games. Flag them
+separately for review. Unrecorded game types remain unclassified and included.
+The collector changes apply from deployment only. No stored inputs are rewritten.
+
+The registered dates overlap from 11 September 2026. Report the overlap alongside
+both individual tests. The literal F4b comparison is still **full-precision
+confidence >= 0.0222**. On the 278 original calibration games that selects 17.
+The displayed p80 rounding explains why the original table said 59. See the
+27 December entry in `MLB_BET_SELECTION_FINDINGS.md` for the reconstruction,
+the Wilson sample calculation and the limits on interpretation.
+
+No change to dates, thresholds, filters, gate definitions, significance levels
+or primary designations. No forward scoring.
+
+## 2026-12-27 — F3 starter measurement (additive, D-SITE-133)
+
+From deployment, `F3_pitcher` uses the probable starters recorded at the
+selected T-2h snapshot. Older snapshots use opener starters and the change
+events known by that time. A change requires different known starter IDs on
+the same team at the two captures. A first announcement alone does not count.
+This can change detection coverage. F3 remains exploratory, with no historical
+regrading or change to either primary.
+
+## 2026-12-27 — Single scoring cutoff (additive, D-SITE-134)
+
+Approved by David while both primaries are unscored. Both filters are scored
+once, on eligible games dated up to and including **26 September 2027** (New York
+game date), after outstanding results are settled. No extension and no earlier
+look, whatever the selection counts. The 2027 postseason is excluded. The date
+stays put if MLB moves the end of the regular season. Whether to close the study
+is a separate decision.
+
+No change to start dates, thresholds, filters, gates or primary designations.

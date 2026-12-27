@@ -78,7 +78,7 @@ exports.onWc26ResultFinalized = functions.firestore
 // ─── MLB Line-Movement Study: research collector (D-SITE-008) ───────────────
 // NOT a betting model. Collects sequenced pre-game line snapshots + game events.
 // Spec: planning/MLB_LINE_STUDY_SPEC.md. Times are America/New_York (DST-safe).
-// Each snapshot pass = 1 Odds API credit (shared WC26 key, budget-guarded); the
+// Each snapshot pass = 1 Odds API credit (dedicated MLB key, budget-guarded); the
 // free MLB schedule gate spends nothing on off-days.
 
 // Non-close passes (baseline + attribution windows): 09:00, 15:00, 17:00, 23:00 ET.
