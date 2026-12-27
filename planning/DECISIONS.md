@@ -3635,8 +3635,9 @@ in the D-SITE-133 follow-up. Exact terms are in `MLB_FILTER_REGISTRATION.md`.
   the result. It is fixed while neither filter has been scored. At 2026 prices
   neither filter is likely to clear its gates by then. That is accepted. A failure
   leaves an effect unproven and is not a reason to extend.
-- **Not yet enforced in code:** `scripts/mlb-evaluate-gates.mjs` has no upper date
-  bound for forward runs. Add one, and a refusal before the cutoff, before any
-  evaluation. Until then the registration text controls.
+- **Enforced in code** (approved by David the same day): `scripts/mlb-evaluate-gates.mjs`
+  only reads forward games through 26 September 2027 and refuses either evaluation
+  before 28 September 2027, New York time. The finalizer settles the last games
+  overnight on the 27th. There is no override flag.
 - David also approved releasing the D-SITE-133 changes: the site first, then all
   six MLB functions as one bundle (D-SITE-030).

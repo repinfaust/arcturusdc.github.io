@@ -28,12 +28,46 @@ test('counts, sandbox reproduction and one-shot flags cannot be mixed', () => {
   assert.equal(options([]).mode, 'sandbox');
   assert.equal(options(['--counts-only']).mode, 'counts');
   const flags = ['--evaluate-gate', 'f2', '--i-understand-one-shot', '--confirm', 'SPEND THE F2 FORWARD TEST'];
-  assert.equal(options(flags).mode, 'f2');
+  assert.equal(options(flags, '2027-09-28').mode, 'f2');
   for (const extra of [['--counts-only'], ['--split-date', '2026-08-04'], ['--opener-resolution', 'pick-record'],
-    ['--evaluate-gate', 'f4b'], ['--unknown']]) assert.throws(() => options([...flags, ...extra]));
-  assert.throws(() => options(['--evaluate-gate']));
-  assert.throws(() => options(flags.slice(0, 2)));
-  assert.throws(() => options([...flags.slice(0, -1), 'SPEND THE F4B FORWARD TEST']));
+    ['--evaluate-gate', 'f4b'], ['--unknown']]) assert.throws(() => options([...flags, ...extra], '2027-09-28'));
+  assert.throws(() => options(['--evaluate-gate'], '2027-09-28'));
+  assert.throws(() => options(flags.slice(0, 2), '2027-09-28'));
+  assert.throws(() => options([...flags.slice(0, -1), 'SPEND THE F4B FORWARD TEST'], '2027-09-28'));
+});
+
+test('neither primary can be scored before the locked cutoff has settled', () => {
+  for (const id of ['f2', 'f4b']) {
+    const flags = ['--evaluate-gate', id, '--i-understand-one-shot', '--confirm', `SPEND THE ${id.toUpperCase()} FORWARD TEST`];
+    for (const day of ['2026-12-27', '2027-09-26', '2027-09-27']) {
+      assert.throws(() => options(flags, day), /opens on 2027-09-28.*Nothing was read/);
+    }
+    assert.equal(options(flags, '2027-09-28').mode, id);
+  }
+  assert.equal(options([], '2026-12-27').mode, 'sandbox');
+  assert.equal(options(['--counts-only'], '2026-12-27').mode, 'counts');
+});
+
+test('games after 26 September 2027 are never queried, counted or graded', async () => {
+  const forward = (date) => {
+    const conditions = [];
+    const query = {
+      where(...c) { conditions.push(c); return this; }, select() { return this; },
+      get: async () => ({docs: date ? [{ref: {id: '1'}, data: () => ({...game, status: 'Preview', date})}] : []}),
+    };
+    return {conditions, db: {collection: () => query}};
+  };
+  for (const [mode, start] of [['counts', '2026-08-17'], ['f2', '2026-08-17'], ['f4b', '2026-09-11']]) {
+    const empty = forward();
+    await readPredictors(empty.db, mode);
+    assert.deepEqual(empty.conditions, [['date', '>=', start], ['date', '<=', '2027-09-26']]);
+    await readPredictors(forward('2027-09-26').db, mode);
+    await assert.rejects(readPredictors(forward('2027-09-27').db, mode), /Unexpected tenant or game date/);
+  }
+  const db = {getAll: () => assert.fail('no outcome read expected')};
+  for (const mode of ['f2', 'f4b']) {
+    await assert.rejects(loadGrades(db, [{date: '2027-09-27', conf: 0.03}], mode), /outside scoring window/);
+  }
 });
 
 const t2h = {capturedAtIso: '2026-09-11T15:00:00Z', minutesToFirstPitch: 120,
@@ -68,7 +102,7 @@ test('counts project predictors only and sandbox query is bounded before get()',
     },
     async get() {
       if (name === 'mlb_line_snapshots') return {docs: [t2h, open].map((s) => ({data: () => ({...s, gameId: '123'})}))};
-      return {docs: queries.at(-1)[2] === '<=' ? [] : [{ref: {id: '123'}, data: () => game}]};
+      return {docs: queries.at(-1)[3] === '2026-08-16' ? [] : [{ref: {id: '123'}, data: () => game}]};
     },
   })};
   const rows = await readPredictors(db, 'counts');

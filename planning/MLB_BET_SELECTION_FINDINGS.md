@@ -758,6 +758,7 @@ followed by the six-function bundle before paid polling can resume.
   of the same commit went live by about 15:08 UTC. The served page code has the
   sandbox-only view and no longer contains the forward record. Its queries were
   run separately and returned graded games from 18 July to 16 August only.
-- **Outstanding:** a signed-in check of the page, the first paid odds pass under the
-  new code (spring training, check by 17 February), and the cutoff bound in the
-  evaluator (D-SITE-134).
+- **Follow-up, same day:** David confirmed the signed-in page shows the sandbox only.
+  The evaluator now enforces the D-SITE-134 cutoff.
+- **Outstanding:** the first paid odds pass under the new code (spring training,
+  check by 17 February).

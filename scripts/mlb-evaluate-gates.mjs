@@ -14,6 +14,7 @@
  *                      forward test. Scoring it spends it, permanently.
  *   f4b                games with date >= 2026-09-11 — F4b_conf's ONE-SHOT
  *                      forward test. Same.
+ *   Both end at 2027-09-26 inclusive (D-SITE-134).
  *
  * SAFETY — the forward tests cannot be spent by accident:
  *   - Default run scores the sandbox only (hard date <= 2026-08-16 filter).
@@ -23,6 +24,8 @@
  *       --i-understand-one-shot
  *       --confirm "SPEND THE F2 FORWARD TEST"   (or F4B)
  *     with the phrase matching exactly. Anything less refuses and explains.
+ *   - It also refuses before 2027-09-28 New York time, the day after the last
+ *     eligible games are finalised (D-SITE-134). There is no override.
  *
  * METHOD (frozen before any forward scoring; recorded in the registration's
  * 2026-11-11 additive note and D-SITE-090):
@@ -80,6 +83,11 @@ const PHI_B = 0.0222; // F4b_conf (2026-09-10, second primary)
 const SANDBOX_END = '2026-08-16';
 const F2_START = '2026-08-17';
 const F4B_START = '2026-09-11';
+const SCORING_END = '2027-09-26'; // last eligible game date, both primaries (D-SITE-134)
+const EARLIEST_RUN = '2027-09-28'; // finalizer settles 26 Sep games overnight on the 27th
+const todayNY = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/New_York'});
+const outsideWindow = (date, mode) => (mode === 'sandbox' ? date > SANDBOX_END :
+  date < (mode === 'f4b' ? F4B_START : F2_START) || date > SCORING_END);
 const BREAKEVEN_110 = 110 / 210; // 0.52381 — risk 110 to win 100
 
 // ─── pure functions ───────────────────────────────────────────────────────────
@@ -214,7 +222,7 @@ function selfTest() {
 }
 
 // Keep forward and sandbox modes mutually exclusive, before Firebase starts.
-export function options(args) {
+export function options(args, today = todayNY()) {
   const {values: v} = parseArgs({args, options: {
     'self-test': {type: 'boolean'}, 'counts-only': {type: 'boolean'},
     'evaluate-gate': {type: 'string'}, 'i-understand-one-shot': {type: 'boolean'},
@@ -231,6 +239,9 @@ export function options(args) {
         args.some((a) => a.startsWith('--opener-resolution') || a.startsWith('--split-date')) ||
         args.filter((a) => a.startsWith('--evaluate-gate')).length !== 1) {
       throw new Error('REFUSED. A forward test is ONE-SHOT. Use the exact confirmation flags for one target, without sandbox overrides. Nothing was read.');
+    }
+    if (today < EARLIEST_RUN) {
+      throw new Error(`REFUSED. The single evaluation opens on ${EARLIEST_RUN} New York time, after games through ${SCORING_END} are settled (D-SITE-134). Nothing was read.`);
     }
     return {mode: target};
   }
@@ -290,7 +301,7 @@ export function predictors(g, snapshots, openerResolution = 'earliest-prepitch')
 export async function readPredictors(db, mode, openerResolution) {
   const games = db.collection('mlb_games');
   const query = mode === 'sandbox' ? games.where('date', '<=', SANDBOX_END) :
-    games.where('date', '>=', mode === 'f4b' ? F4B_START : F2_START);
+    games.where('date', '>=', mode === 'f4b' ? F4B_START : F2_START).where('date', '<=', SCORING_END);
   const snap = await query.select('tenantId', 'date', 'status', 'gameType', 'scheduledFirstPitch',
     't2hPick.evGradeable', 't2hPick.capturedAtIso', 't2hPick.line', 't2hPick.side',
     'openerPick.capturedAtIso', 'openerPick.side', 'pitcherChangedBeforeT2h').get();
@@ -299,7 +310,7 @@ export async function readPredictors(db, mode, openerResolution) {
   for (const d of snap.docs) {
     const g = d.data();
     if (g.tenantId !== 'FqhckqMaorJMAQ6B29mP' || !/^\d{4}-\d{2}-\d{2}$/.test(g.date) ||
-        (mode === 'sandbox' ? g.date > SANDBOX_END : g.date < (mode === 'f4b' ? F4B_START : F2_START))) {
+        outsideWindow(g.date, mode)) {
       throw new Error('Unexpected tenant or game date. Refusing to score.');
     }
     if (g.status !== 'final') { excluded.not_final++; continue; }
@@ -373,8 +384,7 @@ export function reportCounts(records) {
 // A confirmed F4b run must never re-score F2 or its exploratory filters.
 export async function loadGrades(db, records, mode) {
   if (!['sandbox', 'f2', 'f4b'].includes(mode)) throw new Error('This mode cannot load outcomes.');
-  if (records.some((r) => !r.date || (mode === 'sandbox' ? r.date > SANDBOX_END :
-    r.date < (mode === 'f4b' ? F4B_START : F2_START)))) throw new Error('Game outside scoring window.');
+  if (records.some((r) => !r.date || outsideWindow(r.date, mode))) throw new Error('Game outside scoring window.');
   const selected = mode === 'f4b' ? records.filter(f4b) : records;
   for (let i = 0; i < selected.length; i += 100) {
     const group = selected.slice(i, i + 100);
