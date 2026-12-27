@@ -6,7 +6,7 @@
  */
 
 export const DISPLAY_ORDER = [
-  'sidestand', 'dialled-mtb', 'rehabpath', 'sprocket', 'unload', 'mandrake', 'toume', 'adhd-acclaim', 'benzel',
+  'rivet', 'sidestand', 'dialled-mtb', 'rehabpath', 'sprocket', 'unload', 'mandrake', 'toume', 'adhd-acclaim', 'benzel',
   'apex-state', 'assumezero', 'hol-yoga', 'syncfit', 'thereabouts', 'returno-companion',
 ];
 

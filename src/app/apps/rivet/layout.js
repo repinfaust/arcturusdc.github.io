@@ -1,0 +1,31 @@
+import Image from 'next/image';
+import Link from 'next/link';
+import s from './rivet.module.css';
+
+const pages = [
+  ['privacy-policy', 'Privacy policy'],
+  ['terms-of-use', 'Terms of use'],
+  ['delete-account', 'Delete account or data'],
+];
+
+export default function RivetLayout({ children }) {
+  return (
+    <div className={s.site}>
+      <div className={s.yellow}>
+        <div className={s.bar}>
+          <Link href="/apps/rivet" aria-label="Rivet home">
+            <Image src="/img/rivet/wordmark.svg" width={116} height={30} alt="Rivet" />
+          </Link>
+          <Link href="/apps">← All apps</Link>
+        </div>
+      </div>
+      {children}
+      <nav className={s.footer} aria-label="Rivet">
+        <div className={s.wrap}>
+          <Link href="/apps/rivet">Rivet</Link>
+          {pages.map(([path, label]) => <Link key={path} href={`/apps/rivet/${path}`}>{label}</Link>)}
+        </div>
+      </nav>
+    </div>
+  );
+}

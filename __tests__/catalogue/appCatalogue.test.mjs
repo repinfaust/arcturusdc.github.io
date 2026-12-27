@@ -28,11 +28,11 @@ test('membership comes from status alone; hidden apps are left out of every list
   assert.equal(catalogueFrom(withHidden).total, c.total - 1);
 });
 
-test('current catalogue: 9 live, 6 in development, including returno-companion and thereabouts', () => {
+test('current catalogue: 9 live, 7 in development, including Rivet', () => {
   const c = catalogueFrom(apps);
   assert.equal(c.live.length, 9);
-  assert.equal(c.development.length, 6);
-  for (const id of ['returno-companion', 'thereabouts']) assert.ok(c.development.some((a) => a.id === id), id);
+  assert.equal(c.development.length, 7);
+  for (const id of ['returno-companion', 'thereabouts', 'rivet']) assert.ok(c.development.some((a) => a.id === id), id);
   assert.ok(c.live.some((a) => a.id === 'rehabpath'), 'rehabpath is live, as apps.json says');
 });
 

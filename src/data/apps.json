@@ -80,6 +80,27 @@
     "bg": "/img/sprocket-hero-bg.svg"
   },
   {
+    "id": "rivet",
+    "name": "Rivet",
+    "cardAccent": {
+      "primary": "#161C33",
+      "tintTop": "rgba(255, 197, 38, 0.28)"
+    },
+    "status": "development",
+    "hidden": false,
+    "strap": "Ask anything.",
+    "summary": "Rivet helps with homework, ideas and puzzling messages. The private test is for adults using made-up examples only.",
+    "desc": "AI for homework, ideas and tricky messages. Private testing with adults only.",
+    "link": "/apps/rivet",
+    "caseFileUrl": "/apps/rivet",
+    "category": "Education",
+    "features": ["Homework help", "Ideas and advice", "Message checks", "Offline guides"],
+    "live": false,
+    "availability": ["android", "ios"],
+    "icon": "/img/rivet/icon.png",
+    "bg": "/img/rivet/icon.png"
+  },
+  {
     "id": "thereabouts",
     "name": "thereabouts",
     "cardAccent": {
