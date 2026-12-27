@@ -81,15 +81,15 @@
   },
   {
     "id": "rivet",
-    "name": "Rivet",
+    "name": "Ask Rivet",
     "cardAccent": {
       "primary": "#161C33",
       "tintTop": "rgba(255, 197, 38, 0.28)"
     },
     "status": "development",
     "hidden": false,
-    "strap": "Ask anything.",
-    "summary": "Rivet helps with homework, ideas and puzzling messages. The private test is for adults using made-up examples only.",
+    "strap": "Ask away.",
+    "summary": "Ask Rivet helps with homework, ideas and puzzling messages. The private test is for adults using made-up examples only.",
     "desc": "AI for homework, ideas and tricky messages. Private testing with adults only.",
     "link": "/apps/rivet",
     "caseFileUrl": "/apps/rivet",

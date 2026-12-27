@@ -12,7 +12,7 @@ export default function Policy({ title, children }) {
       <article className={s.paper}>
         {children}
         <h2>Contact Arcturus Digital Consulting</h2>
-        <p>Email <a href="mailto:help@arcturusdc.com">help@arcturusdc.com</a> with Rivet in the subject. Leave out private messages, passwords, codes and anyone else’s details.</p>
+        <p>Email <a href="mailto:help@arcturusdc.com">help@arcturusdc.com</a> with Ask Rivet in the subject. Leave out private messages, passwords, codes and anyone else’s details.</p>
       </article>
     </>
   );

@@ -31,7 +31,7 @@ export default function Examples() {
         <circle cx="114" cy="335" r="17" fill="#ffc526" /><circle cx="398" cy="335" r="17" fill="#ffc526" />
       </svg>
       <div className={s.question}>
-        <strong>Rivet is currently wondering…</strong>
+        <strong>A question from Ask Rivet…</strong>
         <p aria-live="polite">{questions[index]}</p>
         <button type="button" onClick={() => setIndex((index + 1) % questions.length)}>
           Another question <span aria-hidden="true">↻</span>
