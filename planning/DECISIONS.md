@@ -3641,3 +3641,16 @@ in the D-SITE-133 follow-up. Exact terms are in `MLB_FILTER_REGISTRATION.md`.
   overnight on the 27th. There is no override flag.
 - David also approved releasing the D-SITE-133 changes: the site first, then all
   six MLB functions as one bundle (D-SITE-030).
+
+## 2026-12-28 — Ducks Crossing is served from the site, unlisted (D-SITE-135)
+
+David asked for the game to be on the site rather than on a local address. It is
+at `/apps/ducks-crossing`.
+
+- **Static files, outside the site layout.** The layout loads Google Analytics,
+  which the game's spec rules out. Same pattern as TruthNet and Little Fibbing.
+- **Unlisted.** Not in `apps.json` or the sitemap, and marked noindex, until David
+  wants it public.
+- Source is `repinfaust/ducks`. `scripts/sync-ducks-crossing-web.sh` builds it and
+  copies it to `public/apps/ducks-crossing/`. Never edit the copy by hand.
+- Everything the game saves stays on the device. No Firebase, no third party.

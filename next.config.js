@@ -50,6 +50,11 @@ const nextConfig = {
         source: '/stea/:path*',
         destination: '/apps/stea/:path*',
       },
+      // Ducks Crossing: an unlisted game, served as static files (D-SITE-135)
+      {
+        source: '/apps/ducks-crossing',
+        destination: '/apps/ducks-crossing/index.html',
+      },
       // Client design concepts: self-contained Claude Design exports served as static files (D-SITE-029)
       {
         source: '/apps/pmr/concept',
@@ -71,6 +76,11 @@ const nextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }
         ]
+      },
+      {
+        // Unlisted (D-SITE-135)
+        source: '/apps/ducks-crossing/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]
       },
       {
         // Unlisted client concepts are not for search engines (D-SITE-029)
