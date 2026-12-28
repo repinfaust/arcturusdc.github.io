@@ -28,7 +28,7 @@ export default function Rivet() {
           ['Homework', '“Where did I go wrong with this fraction?”', 'Show Ask Rivet the step that tripped you up. Ask for a simpler explanation or a quick quiz.'],
           ['Ideas', '“How do we make a film with £5 and a dog?”', 'Give Ask Rivet a budget, a deadline or a very specific problem. Pick an idea and see where it goes.'],
           ['Advice', '“How do I say I want to leave the team?”', 'Talk through your options and find words that sound like you.'],
-          ['Messages', '“Why would someone ask me for a code?”', 'Paste a made-up message. See what the sender might want and which warning signs to look for.'],
+          ['Reply help', '“Why would someone ask me for a code?”', 'Paste a made-up message. See what the sender might want and which warning signs to look for.'],
         ].map(([label, question, detail]) => (
           <div className={s.row} key={label}>
             <h3>{label}</h3>
