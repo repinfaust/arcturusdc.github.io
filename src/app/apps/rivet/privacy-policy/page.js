@@ -12,7 +12,7 @@ export default function Privacy() {
       <p>Arcturus Digital Consulting Limited, company number 15366005, runs Ask Rivet. We’re testing it with adults using fictional examples. Please make up every detail, even when you paste a message.</p>
       <h2>Before you send a question</h2>
       <p>Before anything goes to OpenAI, Ask Rivet stops card numbers, passwords and codes, and swaps details like phone numbers and addresses for labels. It can miss some.</p>
-      <p>If you say something serious in plain words, such as that you’re being hurt, Ask Rivet can often spot it. It then shows help straight away and doesn’t send that message to OpenAI. It only catches some. OpenAI’s AI checks everything else, so it still sees most serious messages.</p>
+      <p>If you say something serious in plain words, such as that you’re being hurt, Ask Rivet can sometimes spot it. It then shows help straight away and doesn’t send that message to OpenAI. It only catches some. OpenAI’s AI checks everything else, so it still sees most serious messages.</p>
       <p>Ask Rivet asks permission to use AI. If you say yes, our server sends OpenAI only what’s left after these steps. In a chat, that can include your question and up to six earlier messages and replies. When you check a message, that can include the pasted words and any note you add. OpenAI checks for risks, writes answers and reviews them.</p>
       <p>You can choose <strong>Turn off AI</strong> in About and privacy. Ask Rivet will ask again before your next AI request. You can still open Get help and read the guides.</p>
       <h2>Who can see a chat?</h2>
