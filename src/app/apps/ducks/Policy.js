@@ -1,0 +1,2 @@
+import s from './ducks.module.css';
+export default function Policy({ title, children }) { return <main><div className={s.policyHead}><div className={s.paper}><span className={s.eyebrow}>Ducks Crossing</span><h1>{title}</h1></div></div><article className={s.paper}>{children}<h2>Contact us</h2><p>Email <a href="mailto:help@arcturusdc.com">help@arcturusdc.com</a> with Ducks Crossing in the subject.</p></article></main>; }

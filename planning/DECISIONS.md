@@ -3654,3 +3654,9 @@ at `/apps/ducks-crossing`.
 - Source is `repinfaust/ducks`. `scripts/sync-ducks-crossing-web.sh` builds it and
   copies it to `public/apps/ducks-crossing/`. Never edit the copy by hand.
 - Everything the game saves stays on the device. No Firebase, no third party.
+
+## 2026-12-30 — Ducks Crossing product and policy pages (D-SITE-136)
+
+David requested a public product page and privacy, terms and data deletion pages for Ducks Crossing. The product page is `/apps/ducks`; the existing playable static game remains at `/apps/ducks-crossing` under D-SITE-135, outside the site layout. The page uses an actual Android gameplay screenshot. The product and policy pages use the site layout and its existing consent-controlled analytics, and add no collection or infrastructure.
+
+The mobile apps and the £1.99 one-time purchase of High Street and Town Hall are planned, not yet implemented or released. Duck Lane will be free in the apps; the existing browser game remains free. The policy describes the current local save and notes the planned store purchase flow without claiming it exists. Settings > Start from scratch resets local game data. Store purchase records and device backups are separate. Update these pages against the implemented purchase and data flows before submission.
